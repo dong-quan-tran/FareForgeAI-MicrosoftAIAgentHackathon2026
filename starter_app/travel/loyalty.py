@@ -135,11 +135,19 @@ class Catalog:
 
 def top_compatible(items: list[dict[str, Any]], card_count: Callable[[dict[str, Any]], int],
                    cash: Callable[[dict[str, Any]], float], limit: int = 10) -> tuple[list[dict[str, Any]], int]:
-    """Up to `limit` items: those reachable from the most cards first (cheaper first within a tie),
-    then, only if there are not enough, the cheapest items no card can pay for. Never filters to nothing.
-    Returns (items, number_of_card_compatible_items_included)."""
-    counted = [(card_count(item), item) for item in items]
-    compatible = sorted((pair for pair in counted if pair[0] > 0), key=lambda pair: (-pair[0], cash(pair[1])))
-    others = sorted((item for count, item in counted if count == 0), key=cash)
-    chosen = [item for _, item in compatible[:limit]]
-    return chosen + others[:limit - len(chosen)], len(chosen)
+    """Reserve a cash minimum, retaining card-first order among selected offers."""
+    if limit <= 0 or not items:
+        return [], 0
+
+    def cash_key(item):
+        return (cash(item), item.get("name") or "", item.get("source_url") or "",
+                item.get("room_type") or "", item.get("id") or "")
+
+    ranked = sorted(((card_count(item), item) for item in items),
+                    key=lambda pair: (-pair[0], cash_key(pair[1])))
+    chosen = ranked[:limit]
+    # Prefer the better-covered option when the minimum price is tied.
+    cheapest = min(ranked, key=lambda pair: cash(pair[1]))
+    if cheapest not in chosen:
+        chosen[-1] = cheapest
+    return [item for _, item in chosen], sum(count > 0 for count, _ in chosen)
