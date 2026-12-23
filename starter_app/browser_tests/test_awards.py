@@ -155,3 +155,41 @@ class AwardBrowserTests(unittest.TestCase):
                     expect(cards.first).to_contain_text("Fewest points shown")
                     expect(badge).to_have_attribute("data-offer-id", winner)
                     expect(badge.locator(".cost")).to_contain_text(price)
+
+    def test_live_partial_page_outage_and_recovery(self):
+        from travel.hotel_points import table
+
+        first = {"properties": [{"name": "Hilton Test", "total_rate": {"extracted_lowest": 230}}],
+                 "serpapi_pagination": {"next_page_token": "next"}}
+        for mobile in (False, True):
+            with self.subTest(mobile=mobile):
+                page = self.open_demo(mobile)
+                page.locator("#mode").select_option("live")
+                with patch.dict(os.environ, {"SERPAPI_KEY": "fake"}), patch(
+                    "travel.providers._request", side_effect=[
+                        {"best_flights": [{"price": 50}]}, {"best_flights": [{"price": 100}]},
+                        first, TimeoutError("private"), TimeoutError("private"), {"error": "private"},
+                        {}, {}, {"properties": []},
+                    ]
+                ) as request:
+                    self.search(page)
+                    expect(page.locator("#status")).to_contain_text("Partial results")
+                    expect(page.locator("#warnings")).to_contain_text("first page")
+                    hotel = page.locator("#hotels article")
+                    expect(hotel).to_contain_text("$230.00")
+                    expect(hotel).to_contain_text("Retrieved")
+                    expect(hotel).to_contain_text("Transfer ratios last checked " + table()["checked_on"])
+                    expect(page.locator("#recommendations")).to_contain_text("$380.00")
+                    with page.expect_response(self.origin + "/api/search") as response:
+                        page.locator("#searchButton").click()
+                    self.assertEqual(response.value.status, 502)
+                    expect(page.locator("#status")).to_contain_text("Live search failed")
+                    expect(page.locator("#results")).not_to_contain_text("private")
+                    expect(page.locator("#results article")).to_have_count(0)
+                    expect(page.locator("#searchButton")).to_be_enabled()
+                    expect(page.locator("#results")).to_have_attribute("aria-busy", "false")
+                    self.search(page)
+                    expect(page.locator("#status")).to_contain_text("Search complete")
+                    expect(page.locator("#hotels")).to_contain_text("No priced live hotels")
+                    expect(page.locator("#results article")).to_have_count(0)
+                    self.assertEqual(request.call_count, 9)
