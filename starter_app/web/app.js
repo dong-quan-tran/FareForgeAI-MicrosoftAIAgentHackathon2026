@@ -5,9 +5,9 @@ const money = v => typeof v === 'number' && Number.isFinite(v)
 const safe = value => String(value ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 let searchVersion = 0;
 const scenarios = {
-  nyc: { origin:'DALLAS',destination:'NYC',depart_date:'2027-03-11',return_date:'2027-03-15',travelers:1 },
-  tokyo:{origin:'DALLAS',destination:'TOKYO',depart_date:'2027-04-23',return_date:'2027-04-30',travelers:2},
-  vegas:{origin:'DALLAS',destination:'LAS VEGAS',depart_date:'2027-05-20',return_date:'2027-05-23',travelers:2}
+  nyc: { origin:'DALLAS',destination:'NYC',depart_date:'2027-03-11',return_date:'2027-03-15',travelers:1,carry_on:true,checked_bag:false },
+  tokyo:{origin:'DALLAS',destination:'TOKYO',depart_date:'2027-04-23',return_date:'2027-04-30',travelers:2,carry_on:true,checked_bag:true},
+  vegas:{origin:'DALLAS',destination:'LAS VEGAS',depart_date:'2027-05-20',return_date:'2027-05-23',travelers:2,carry_on:true,checked_bag:false}
 };
 const getRequest = () => ({
   origin:el('origin').value.trim(),destination:el('destination').value.trim(),
@@ -23,6 +23,8 @@ for(const button of document.querySelectorAll('[data-case]')){
     el('origin').value=s.origin;el('destination').value=s.destination;
     el('departDate').value=s.depart_date;el('returnDate').value=s.return_date;
     el('travelers').value=s.travelers;el('mode').value='demo';
+    el('carryOn').checked=s.carry_on;
+    el('checkedBag').checked=s.checked_bag;
     doSearch();
   });
 }
