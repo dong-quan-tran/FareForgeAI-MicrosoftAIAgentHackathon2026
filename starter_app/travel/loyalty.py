@@ -121,7 +121,8 @@ class Catalog:
         cards.sort(key=lambda c: (c["card_points"], c["card_name"]))
         lowest = cards[0]["card_points"]
         source = self.data["valuation_source"]
-        return {"estimate": True, "programs": cards[0]["programs"], "cards": cards, "card_count": len(cards),
+        return {"estimate": True, "rates_checked_on": self.data["checked_on"],
+                "programs": cards[0]["programs"], "cards": cards, "card_count": len(cards),
                 "lowest_card_points": lowest,
                 "lowest_cards": [c["card_short"] for c in cards if c["card_points"] == lowest],
                 "valuation_source": source["name"], "valuation_url": source["url"]}
