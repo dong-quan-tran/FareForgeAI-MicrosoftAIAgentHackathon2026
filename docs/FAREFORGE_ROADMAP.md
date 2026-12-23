@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-22 · **Stage** Planning · **Next task** FF-01 · **Implementation** No changes yet
+**Last reviewed** 2026-12-22 · **Stage** FF-01 in review · **Next task** Review [PR #1](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/1), then FF-02
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -26,7 +26,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | Done | ID | Deliverable | Depends on | Completion evidence |
 |---|---|---|---|---|
 | [x] | FF-00 | Baseline and reproducible audit | — | Section 2, 59 tests passed |
-| [ ] | FF-01 | Award baggage and complete costs | FF-00 | NYC three-way fee regression |
+| [ ] | FF-01 | Award baggage and complete costs | FF-00 | [PR #1](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/1) in review, four fee cases passed |
 | [ ] | FF-02 | Preserve cheapest retrieved cash options | FF-00 | Hotel and flight counterexamples |
 | [ ] | FF-03 | Preserve partial provider results | FF-00 | Page-two and timeout tests |
 | [ ] | FF-04 | Consistent trip presets | FF-00 | Three click-throughs in changing order |
@@ -347,6 +347,14 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-22 · FF-01 — In review
+
+- **PR** — [#1](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/1) from `fix/award-baggage-costs` at `c94a73dacc6e09d2338c1018482d68b03643a84f` into main. Leave unchecked until merged.
+- **Behavior** — explicit party-level award taxes and baggage totals. Unknown selected charges exclude that flight award while preserving a complete hotel alternative. Fictional flight awards include carry-ons and leave checked bags unknown.
+- **Evidence** — regression tests failed before the fix. All 64 Python tests passed afterward, plus JavaScript syntax, whitespace and four Node rendering checks with a stub DOM. NYC outcomes were excluded, $8 award savings, $32 cash savings and a tie. Remote files matched the tested copies.
+- **Limits** — local Chromium executable missing. No full browser test or live provider calls.
+- **Next** — check PR #1 for feedback and integration. FF-02 starts with a mocked $100 independent hotel alongside ten $200–209 Hilton listings, then the seventh outbound fare and the cutoff past twelve in test_providers.py.
 
 ### 2026-12-22 · FF-00 — Planning baseline
 
