@@ -88,6 +88,14 @@ function legsHtml(offer){
   }
   return `<div class="legs">${offer.legs.map(leg=>`<div class="leg"><span class="leg-dir">${leg.direction==='return'?'Return':'Out'}</span><span class="leg-main"><strong>${safe(legTime(leg.depart_time))}</strong> ${safe(leg.from||'?')} → <strong>${safe(legTime(leg.arrive_time))}</strong> ${safe(leg.to||'?')}</span><span class="leg-sub">${safe(leg.carrier)}${leg.flight_numbers&&leg.flight_numbers.length?' · '+safe(leg.flight_numbers.join(', ')):''} · ${safe(stopsLabel(leg.stops))} · ${safe(hours(leg.duration_minutes))} · ${money(leg.price_per_adult_usd)} / adult</span></div>`).join('')}</div>`;
 }
+function flightAwardFees(offer){
+  const missing=offer.award_unknown_fee_categories||[];
+  const taxes=offer.award_taxes_usd;
+  const bags=offer.award_baggage_usd;
+  return `<br>Award taxes: ${taxes==null?'Unknown':money(taxes)} · Selected bags: ${bags==null?'Unknown':money(bags)}`
+    +(missing.length?`<br>Excluded from comparison. Unknown: ${safe(missing.join(', '))}.`:'');
+}
+
 function offerHtml(offer,index,isHotel,query,marks=null){
   const complete=offerComplete(offer);
   const missing=complete?[]:unknownFees(offer,isHotel,query);
@@ -111,7 +119,7 @@ function offerHtml(offer,index,isHotel,query,marks=null){
       <dl class="detail-list"><div><dt>Carry-on</dt><dd>${safe(bagStatus(offer.carry_on_included,offer.carry_on_per_traveler_usd,query.carry_on,incomplete))}</dd></div><div><dt>Checked bag</dt><dd>${safe(bagStatus(offer.checked_bag_included,offer.checked_bag_per_traveler_usd,query.checked_bag,incomplete))}</dd></div><div><dt>Fare</dt><dd>${safe(offer.fare_label||'Fare not specified')}</dd></div>${offer.price_basis?`<div><dt>Price basis</dt><dd>${safe(offer.price_basis)}</dd></div>`:''}</dl>`;
   }
   const unknownBox=missing.length?`<div class="unknown-fees"><strong>Unknown, not included:</strong> ${safe(missing.join(', '))}. This is not an all-in price.</div>`:'';
-  const award=offer.points_required > 0?`<div class="award">${offer.award_affordable?'Points scenario — availability unverified':'Not enough entered points'}: <strong>${offer.points_required.toLocaleString()} points + ${offer.award_price_complete === false?'unknown cash fees':money(offer.award_fees_usd)}</strong><br>Economic cost at your valuation: ${offer.award_price_complete === false?'Unknown':money(offer.award_economic_cost_usd)}</div>`:'';
+  const award=offer.points_required > 0?`<div class="award">${offer.award_affordable?'Points scenario — availability unverified':'Not enough entered points'}: <strong>${offer.points_required.toLocaleString()} points + ${offer.award_price_complete === false?'unknown cash fees':money(offer.award_fees_usd)}</strong>${isHotel?'':flightAwardFees(offer)}<br>Economic cost at your valuation: ${offer.award_price_complete === false?'Unknown':money(offer.award_economic_cost_usd)}</div>`:'';
   const observed=isDemo(offer)?'Synthetic fixture · no live observation':`Observed ${utcTime(offer.observed_utc)}`;
   const link=safeLink(offer.source_url,isHotel?'Listing link':'View search');
   const est=offer.points_estimate||null;
@@ -236,7 +244,7 @@ function render(data){
   const savings=a?Number(a.economic_savings_usd):null;
   const verdict=a?(savings>0?`Points offer better modeled value by ${money(savings)}.`:savings<0?`Cash offers better modeled value by ${money(-savings)}.`:'Cash and points have equal modeled value.'):'No eligible points scenario to compare.';
   const unavailable=!hasTrip?'A complete trip price is needed before comparing points.':'No affordable points option with complete fee information was returned.';
-  const comparison=`<div class="payment-comparison"><div><small>PAY CASH</small><strong>${hasTrip?money(summary.modeled_trip_cash_usd):hasKnown?money(summary.known_trip_cash_usd):'Not available'}</strong><p>${hasTrip?'Flight + hotel cash outlay':hasKnown?'Known estimate — required fees unknown':'Flight or hotel results missing'}</p></div><div><small>ONE AWARD + CASH · SCENARIO ONLY</small><strong>${a?money(a.trip_cash_outlay_usd):'Not available'}</strong><p>${a?`Plus ${Number(a.points).toLocaleString()} points<br>Value of points used: ${money(Number(a.points)*data.query.point_value_cents/100)}<br>Total economic cost: <b>${money(a.trip_economic_cost_usd)}</b><br>${safe(a.kind)} award: ${safe(a.offer_id)}`:safe(unavailable)}</p></div></div><p><strong>${safe(verdict)}</strong></p>${a?'<p>Economic cost = cash paid + your value of points used. Availability and program eligibility are unverified.</p>':''}`;
+  const comparison=`<div class="payment-comparison"><div><small>PAY CASH</small><strong>${hasTrip?money(summary.modeled_trip_cash_usd):hasKnown?money(summary.known_trip_cash_usd):'Not available'}</strong><p>${hasTrip?'Flight + hotel cash outlay':hasKnown?'Known estimate — required fees unknown':'Flight or hotel results missing'}</p></div><div><small>ONE AWARD + CASH · SCENARIO ONLY</small><strong>${a?money(a.trip_cash_outlay_usd):'Not available'}</strong><p>${a?`Plus ${Number(a.points).toLocaleString()} points<br>Value of points used: ${money(Number(a.points)*data.query.point_value_cents/100)}<br>Total economic cost: <b>${money(a.trip_economic_cost_usd)}</b><br>${safe(a.kind)} award: ${safe(a.offer_id)}${a.kind==='flight'?flightAwardFees(a):''}`:safe(unavailable)}</p></div></div><p><strong>${safe(verdict)}</strong></p>${a?'<p>Economic cost = cash paid + your value of points used. Availability and program eligibility are unverified.</p>':''}`;
   el('recommendations').innerHTML=`<div class="reco-box"><h3>Your cash-versus-points comparison</h3>${comparison}${summary.recommendations.map(s=>`<p>${safe(s)}</p>`).join('') || '<p>No recommendation available. Try another search.</p>'}<p><strong>Before booking:</strong> Verify exact flights, room conditions, required fees, and award availability with the provider.</p></div>`;
 }
 function clearResults(){

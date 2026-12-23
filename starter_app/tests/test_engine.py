@@ -75,6 +75,7 @@ class EngineTests(unittest.TestCase):
         cheap = {**f[0], "base_per_traveler_usd": 100, "mandatory_per_traveler_usd": 0,
                  "carry_on_included": True, "award_points_per_traveler": 0}
         expensive = {**cheap, "id": "EXPENSIVE", "base_per_traveler_usd": 1000,
+                     "award_carry_on_per_traveler_usd": 0,
                      "award_points_per_traveler": 20000, "award_taxes_per_traveler_usd": 20}
         hotel = {**h[0], "award_points_total": 0}
         self.assertIsNone(compare(q, [cheap, expensive], [hotel])["summary"]["best_illustrative_award"])
@@ -168,6 +169,80 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(result["flights"][0]["total_cash_usd"], 1700)
         self.assertEqual(result["hotels"][0]["total_cash_usd"], 1040)
         self.assertEqual(result["summary"]["modeled_trip_cash_usd"], 2740)
+
+    def test_award_checked_bag_can_change_the_winner(self):
+        q = validate({**BASE, "checked_bag": True})
+        flights, hotels = demo_offers(q)
+        award = flights[1]
+        award["award_carry_on_per_traveler_usd"] = 0
+        award.pop("award_checked_bag_per_traveler_usd", None)
+        summary = compare(q, flights, hotels[:1])["summary"]
+        self.assertEqual(summary["modeled_trip_cash_usd"], 1048)
+        self.assertIsNone(summary["comparison_illustrative_award"])
+        self.assertIsNone(summary["best_illustrative_award"])
+        self.assertIn("checked bag", " ".join(summary["recommendations"]))
+
+        for fee, savings in [(0, 8), (40, -32), (8, 0)]:
+            with self.subTest(fee=fee):
+                award["award_checked_bag_per_traveler_usd"] = fee
+                summary = compare(q, flights, hotels[:1])["summary"]
+                candidate = summary["comparison_illustrative_award"]
+                self.assertEqual(candidate["offer_id"], "NYC-F2")
+                self.assertEqual(candidate["fees_usd"], 20 + fee)
+                self.assertEqual(candidate["award_taxes_usd"], 20)
+                self.assertEqual(candidate["award_baggage_usd"], fee)
+                self.assertEqual(candidate["economic_savings_usd"], savings)
+                self.assertEqual(candidate["trip_cash_outlay_usd"], 770 + fee)
+                self.assertEqual(candidate["trip_economic_cost_usd"], 1040 + fee)
+                self.assertEqual(summary["best_illustrative_award"] is not None, savings > 0)
+
+    def test_award_charges_scale_once_and_require_sufficient_points(self):
+        q = validate({**BASE, "travelers": 2, "checked_bag": True})
+        flights, hotels = demo_offers(q)
+        flights[1].update(award_checked_bag_per_traveler_usd=12.34,
+                          award_carry_on_per_traveler_usd=5)
+        quote = price_flight(flights[1], q)
+        self.assertEqual(quote["award_taxes_usd"], 40)
+        self.assertEqual(quote["award_baggage_usd"], 34.68)
+        self.assertEqual(quote["award_fees_usd"], 74.68)
+        self.assertEqual(quote["award_economic_cost_usd"], 614.68)
+        for balance in (0, 35999, 36000):
+            result = compare({**q, "award_points_balance": balance}, flights, hotels[:1])
+            candidate = result["summary"]["comparison_illustrative_award"]
+            self.assertEqual(candidate is not None, balance == 36000)
+
+    def test_award_charges_round_half_up_after_party_scaling(self):
+        q = validate({**BASE, "travelers": 2})
+        flights, _ = demo_offers(q)
+        offer = {**flights[1], "award_carry_on_per_traveler_usd": 1.0025}
+        self.assertEqual(price_flight(offer, q)["award_baggage_usd"], 2.01)
+
+    def test_invalid_selected_award_fees_never_become_zero(self):
+        q = validate({**BASE, "checked_bag": True})
+        flights, _ = demo_offers(q)
+        fields = {"award_checked_bag_per_traveler_usd": "checked bag fees",
+                  "award_carry_on_per_traveler_usd": "carry-on fees",
+                  "award_taxes_per_traveler_usd": "award taxes"}
+        for field, label in fields.items():
+            for value in (None, True, False, -1, float("nan"), float("inf"), "bad"):
+                with self.subTest(field=field, value=value):
+                    offer = {**flights[1], "award_checked_bag_per_traveler_usd": 0, field: value}
+                    quote = price_flight(offer, q)
+                    self.assertTrue(quote["price_complete"])
+                    self.assertFalse(quote["award_price_complete"])
+                    self.assertEqual(quote["award_unknown_fee_categories"], [label])
+                    self.assertIsNone(quote["award_fees_usd"])
+                    self.assertIsNone(quote["award_economic_cost_usd"])
+
+    def test_missing_award_bag_only_excludes_that_selected_award(self):
+        q = validate({**BASE, "checked_bag": True})
+        flights, hotels = demo_offers(q)
+        flights[1].pop("award_checked_bag_per_traveler_usd", None)
+        result = compare(q, flights, hotels)["summary"]
+        self.assertEqual(result["comparison_illustrative_award"]["kind"], "hotel")
+        flights[1].pop("award_carry_on_per_traveler_usd", None)
+        quote = price_flight(flights[1], {**q, "checked_bag": False, "carry_on": False})
+        self.assertEqual(quote["award_economic_cost_usd"], 290)
 
     def test_awards_balance_and_valuation(self):
         q = validate(BASE)

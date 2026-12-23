@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
@@ -137,6 +138,41 @@ def price_evidence(offer: dict, query: dict, hotel: bool = False) -> dict:
             "fees_incomplete": bool(unknown)}
 
 
+def flight_award_costs(offer: dict, query: dict, points: int, cash_complete: bool) -> dict:
+    """Award fees are independent of the cash fare, even on the same flight."""
+    if not points:
+        return {"award_price_complete": False, "award_fees_usd": 0,
+                "award_economic_cost_usd": None, "award_unknown_fee_categories": []}
+
+    unknown = []
+
+    def party_charge(field: str, label: str) -> Decimal | None:
+        raw = offer.get(field)
+        value = number(raw, -1)
+        if isinstance(raw, bool) or value < 0:
+            unknown.append(label)
+            return None
+        # Round each party charge once, before summing the displayed amounts.
+        return (Decimal(str(value)) * query["travelers"]).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+    taxes = party_charge("award_taxes_per_traveler_usd", "award taxes")
+    bags = [party_charge(f"award_{key}_per_traveler_usd", label)
+            for key, label in (("carry_on", "carry-on fees"), ("checked_bag", "checked bag fees"))
+            if query[key]]
+    baggage = None if None in bags else sum(bags, Decimal(0))
+    fees = taxes + baggage if taxes is not None and baggage is not None else None
+    complete = cash_complete and fees is not None
+    economic_cost = None
+    if complete:
+        points_value = points * Decimal(str(query["point_value_cents"])) / 100
+        economic_cost = float((fees + points_value).quantize(Decimal("0.01"), ROUND_HALF_UP))
+    return {"award_taxes_usd": float(taxes) if taxes is not None else None,
+            "award_baggage_usd": float(baggage) if baggage is not None else None,
+            "award_fees_usd": float(fees) if fees is not None else None,
+            "award_price_complete": complete, "award_unknown_fee_categories": unknown,
+            "award_economic_cost_usd": economic_cost}
+
+
 def price_flight(offer: dict[str, Any], query: dict[str, Any]) -> dict[str, Any]:
     travelers = query["travelers"]
     per_person = number(offer.get("base_per_traveler_usd")) + number(offer.get("mandatory_per_traveler_usd"))
@@ -146,14 +182,11 @@ def price_flight(offer: dict[str, Any], query: dict[str, Any]) -> dict[str, Any]
         per_person += number(offer.get("carry_on_per_traveler_usd"))
     total = round(per_person * travelers, 2)
     points = int(number(offer.get("award_points_per_traveler", 0)) * travelers)
-    award_fees = round(number(offer.get("award_taxes_per_traveler_usd")) * travelers, 2)
-    enriched = dict(offer, total_cash_usd=total, points_required=points, award_fees_usd=award_fees)
+    enriched = dict(offer, total_cash_usd=total, points_required=points)
     enriched.update(price_evidence(offer, query))
-    enriched["award_price_complete"] = bool(points and enriched["price_complete"] and
-        number(offer.get("award_taxes_per_traveler_usd"), -1) >= 0)
+    enriched.update(flight_award_costs(offer, query, points, enriched["price_complete"]))
     enriched["reward_points_earned"] = int(total * query["card_multiplier"])
     enriched["cash_after_rewards_estimate_usd"] = round(total - enriched["reward_points_earned"] * query["point_value_cents"] / 100, 2)
-    enriched["award_economic_cost_usd"] = round(award_fees + points * query["point_value_cents"] / 100, 2) if points else None
     enriched["award_affordable"] = bool(points and query["award_points_balance"] >= points)
     enriched["points_estimate"] = estimate_flight_points(offer, travelers)
     # Sort key for "Sort by points": fewest card points regardless of card; listed award price as fallback.
@@ -206,6 +239,9 @@ def compare(query: dict[str, Any], flight_raw: list[dict], hotel_raw: list[dict]
                              "trip_economic_cost_usd": round(other["total_cash_usd"] + offer["award_economic_cost_usd"], 2),
                              "scenario_only": True,
                              "award_program": offer.get("award_program")}
+                if kind == "flight":
+                    candidate.update(award_taxes_usd=offer["award_taxes_usd"],
+                                     award_baggage_usd=offer["award_baggage_usd"])
                 if comparison_award is None or savings > comparison_award["economic_savings_usd"]:
                     comparison_award = candidate
     if comparison_award and comparison_award["economic_savings_usd"] > 0:
@@ -219,10 +255,16 @@ def compare(query: dict[str, Any], flight_raw: list[dict], hotel_raw: list[dict]
         label = "Lowest modeled hotel cost" if lowest_hotel["price_complete"] else "Lowest known hotel estimate"
         detail = "including modeled mandatory fees" if lowest_hotel["price_complete"] else "required fees remain unknown"
         recommendations.append(f"{label}: ${lowest_hotel['total_cash_usd']:,.2f} for the full stay; {detail}.")
+    for flight in flights:
+        missing = flight["award_unknown_fee_categories"]
+        if missing and flight["award_affordable"]:
+            recommendations.append(
+                f"Excluded flight award {flight['id']} because these charges are unknown: {', '.join(missing)}."
+            )
     if best_award and best_award["economic_savings_usd"] > 0:
         recommendations.append(f"Scenario only: {best_award['kind']} award {best_award['offer_id']} uses {best_award['points']:,} points + ${best_award['fees_usd']:,.2f} cash fees. Its economic cost is ${best_award['award_economic_cost_usd']:,.2f}, versus ${best_award['cash_alternative_usd']:,.2f} for cash option {best_award['cash_alternative_offer_id']}. Estimated economic savings: ${best_award['economic_savings_usd']:,.2f}. With the other trip component paid in cash, trip cash outlay is ${best_award['trip_cash_outlay_usd']:,.2f} and economic cost is ${best_award['trip_economic_cost_usd']:,.2f}. Compare fare/room conditions; verify inventory and program eligibility. Earned points are excluded from this comparison.")
     elif complete:
-        recommendations.append("No affordable award scenario beats the lowest modeled cash combination at your point valuation.")
+        recommendations.append("No affordable award with complete fee information beats the lowest modeled cash combination at your point valuation.")
     if not flights or not hotels:
         recommendations.append("Incomplete trip results: no flight or hotel match for part of this search. Do not describe the total as a complete trip quote.")
     all_warnings = list(warnings or [])
