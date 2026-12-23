@@ -30,7 +30,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [ ] | FF-02 | Preserve cheapest retrieved cash options | FF-00 | Hotel and flight counterexamples |
 | [ ] | FF-03 | Preserve partial provider results | FF-00 | Page-two and timeout tests |
 | [ ] | FF-04 | Consistent trip presets | FF-00 | Three click-throughs in changing order |
-| [ ] | FF-05 | Continuous integration and browser checks | FF-00 | Green checks on a clean checkout |
+| [ ] | FF-05 | Continuous integration and browser checks | FF-00 | [FF-01 CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51239294454), broader coverage pending |
 | [ ] | FF-06 | Standalone product identity and docs | FF-01–05 | Fresh install and reviewed screenshots |
 | [ ] | FF-07 | Accessible comparisons and filters | FF-06 | Keyboard and mobile walkthrough |
 | [ ] | FF-08 | Provider contracts, budgets and cache | FF-03 | Fake-clock and request-count tests |
@@ -286,7 +286,7 @@ python -m unittest discover -s tests -p 'test_server.py' -v
 python server.py
 ```
 
-The portability script runs all Python tests and rejects any local .env file in the source bundle. Run it on a clean copy when using personal configuration elsewhere. Do not delete a developer's configuration. The focused commands are optional when diagnosing failures. The server runs until stopped. Open [the local app](http://127.0.0.1:8000) and [health endpoint](http://127.0.0.1:8000/api/health). No browser automation command exists at baseline. Add the actual command here when FF-05 lands.
+The portability script runs all Python tests and rejects any local .env file in the source bundle. Run it on a clean copy when using personal configuration elsewhere. Do not delete a developer's configuration. The focused commands are optional when diagnosing failures. The server runs until stopped. Open [the local app](http://127.0.0.1:8000) and [health endpoint](http://127.0.0.1:8000/api/health). For PR #1, see the [browser test instructions](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/blob/fix/award-baggage-costs/starter_app/browser_tests/README.md). From starter_app run `python -m unittest discover -s browser_tests -v` after installing the browser dependencies.
 
 ### Evidence matrix
 
@@ -347,6 +347,12 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-22 · FF-05 — First CI checks added to FF-01
+
+- **Evidence** — [all three jobs passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51239294454) on PR #1 at `ddf89b7e7f9be339ae6a5be6b660bcaa8b2c9c62`. Python 3.10 and 3.13 ran the offline suite and JavaScript syntax check. Playwright ran desktop and mobile Chromium on Ubuntu 24.04.
+- **Browser coverage** — verified unknown, included, $40 and $8 checked bag outcomes, points sorting, the default hotel tie, and flight eligibility when toggling baggage with 18,000 points. All prices are fictional.
+- **Next** — review PR #1 before integration. Keep FF-05 open for broader preset, provider, stale response, error recovery, and documentation checks. Continue with FF-02.
 
 ### 2026-12-22 · FF-01 — In review
 
