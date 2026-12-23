@@ -1,4 +1,5 @@
 """Offline integrity checks for the source bundle, including exported copies."""
+from datetime import date
 import json
 import math
 import os
@@ -95,6 +96,20 @@ class RepositoryTests(unittest.TestCase):
         lock = (folder / "requirements-ci.lock").read_text(encoding="utf-8").splitlines()
         self.assertTrue(any(line.startswith(pin + " --hash=sha256:") for line in lock))
 
+    def test_catalog_sources_are_dated_and_traceable(self):
+        for name in ("airline", "hotel"):
+            catalog = read_json(DATA / f"{name}_points.json")
+            checked = date.fromisoformat(catalog["checked_on"])
+            valuation = catalog["valuation_source"]
+            sources = [(valuation["url"], valuation["published"])]
+            sources.extend((card["source_url"], card["source_updated"])
+                           for card in catalog["cards"].values())
+            for index, (url, updated) in enumerate(sources):
+                with self.subTest(catalog=name, source=index):
+                    parsed = urlsplit(url)
+                    self.assertTrue(parsed.scheme == "https" and parsed.hostname)
+                    self.assertLessEqual(date.fromisoformat(updated), checked)
+
     def test_transfer_references_and_rates(self):
         for name in ("airline", "hotel"):
             catalog = read_json(DATA / f"{name}_points.json")
@@ -110,6 +125,8 @@ class RepositoryTests(unittest.TestCase):
                     ids = [p["program"] for p in partners]
                     self.assertEqual(len(ids), len(set(ids)), "Duplicate card partner")
                     self.assertFalse(set(ids) - programs.keys(), "Unknown transfer partner")
+                    self.assertIs(type(entry["increment"]), int)
+                    self.assertGreater(entry["increment"], 0)
                     for partner in partners:
                         for value in (partner["points"], partner["program_points"],
                                       partner.get("increment", entry["increment"]), partner.get("minimum", 1)):
