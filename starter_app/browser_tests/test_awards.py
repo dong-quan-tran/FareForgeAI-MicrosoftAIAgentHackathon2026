@@ -45,16 +45,33 @@ class AwardBrowserTests(unittest.TestCase):
         errors = []
         self.addCleanup(self.assertEqual, errors, [])
 
+        def trace(event, status=None):
+            # Keep only fixed event names and numeric statuses, never URLs or payloads.
+            destination = os.environ.get("FAREFORGE_TEST_TRACE")
+            if destination:
+                with open(destination, "a", encoding="utf-8") as stream:
+                    record = {"test": self.id(), "mobile": mobile, "event": event, "status": status}
+                    stream.write(json.dumps(record) + "\n")
+
         def local_only(route):
             if route.request.url.startswith(self.origin + "/"):
                 route.continue_()
             else:
+                trace("external_request_blocked")
                 errors.append("Unexpected external request")
                 route.abort()
 
         context.route("**/*", local_only)
         page = context.new_page()
-        page.on("pageerror", lambda error: errors.append(str(error)))
+        def page_error(_):
+            trace("page_error")
+            errors.append("Unexpected page error")
+
+        page.on("pageerror", page_error)
+        page.on("requestfailed", lambda _: trace("request_failed"))
+        page.on("response", lambda response: trace(
+            "search" if response.url == self.origin + "/api/search" else "resource", response.status
+        ))
         page.goto(self.origin)
         expect(page.locator("#modeBanner")).to_contain_text("DEMO MODE")
         expect(page.locator("#recommendations")).to_contain_text("$1,003.00")
@@ -65,6 +82,28 @@ class AwardBrowserTests(unittest.TestCase):
             page.locator("#searchButton").click()
         self.assertEqual(result.value.status, 200)
         expect(page.locator("#results")).to_have_attribute("aria-busy", "false")
+
+    def test_keyboard_search_and_points_sort(self):
+        page = self.open_demo(False)
+        page.locator("#carryOn").focus()
+        page.keyboard.press("Tab")
+        expect(page.locator("#checkedBag")).to_be_focused()
+        page.keyboard.press("Space")
+        expect(page.locator("#checkedBag")).to_be_checked()
+        page.keyboard.press("Tab")
+        expect(page.locator("#cardName")).to_be_focused()
+        with page.expect_response(self.origin + "/api/search") as response:
+            page.keyboard.press("Enter")
+        self.assertEqual(response.value.status, 200)
+        expect(page.locator("#recommendations")).to_contain_text("$1,048.00")
+        page.locator('[data-list="flights"] [data-sort="cash"]').focus()
+        page.keyboard.press("Tab")
+        points = page.locator('[data-list="flights"] [data-sort="points"]')
+        expect(points).to_be_focused()
+        page.keyboard.press("Space")
+        expect(points).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#flights article").first).to_have_attribute("data-offer-id", "NYC-F2")
+        expect(points).to_be_focused()
 
     def test_unknown_checked_bag_keeps_hotel_and_restores_flight(self):
         for mobile in (False, True):
