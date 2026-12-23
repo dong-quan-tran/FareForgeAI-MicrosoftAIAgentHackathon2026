@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from travel.engine import compare, demo_offers, validate
-from travel.providers import live_offers
+from travel.providers import ProviderError, live_offers
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -59,6 +59,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if self.path != "/api/search":
             return self._json(404, {"error": "Not found"})
+        details = []
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if length <= 0 or length > 20000:
@@ -69,8 +70,15 @@ class Handler(BaseHTTPRequestHandler):
                 flights, hotels = demo_offers(query)
                 warnings = []
             else:
-                flights, hotels, warnings = live_offers(query)
-            return self._json(200, compare(query, flights, hotels, warnings))
+                flights, hotels, warnings = live_offers(query, warning_details=details)
+            result = compare(query, flights, hotels, warnings)
+            result["warning_details"] = details
+            result["partial_results"] = any(
+                d["code"] not in {"empty_results", "missing_leg", "unpriced_listing"} for d in details
+            )
+            return self._json(200, result)
+        except ProviderError as exc:
+            return self._json(502, {"error": str(exc), "code": exc.code, "warning_details": details})
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             return self._json(400, {"error": str(exc)[:400]})
         except Exception as exc:

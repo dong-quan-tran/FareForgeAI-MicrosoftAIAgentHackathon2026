@@ -120,7 +120,7 @@ function offerHtml(offer,index,isHotel,query,marks=null){
   }
   const unknownBox=missing.length?`<div class="unknown-fees"><strong>Unknown, not included:</strong> ${safe(missing.join(', '))}. This is not an all-in price.</div>`:'';
   const award=offer.points_required > 0?`<div class="award">${offer.award_affordable?'Points scenario — availability unverified':'Not enough entered points'}: <strong>${offer.points_required.toLocaleString()} points + ${offer.award_price_complete === false?'unknown cash fees':money(offer.award_fees_usd)}</strong>${isHotel?'':flightAwardFees(offer)}<br>Economic cost at your valuation: ${offer.award_price_complete === false?'Unknown':money(offer.award_economic_cost_usd)}</div>`:'';
-  const observed=isDemo(offer)?'Synthetic fixture · no live observation':`Observed ${utcTime(offer.observed_utc)}`;
+  const observed=isDemo(offer)?'Synthetic fixture · no live observation':`Retrieved ${utcTime(offer.observed_utc)}`;
   const link=safeLink(offer.source_url,isHotel?'Listing link':'View search');
   const est=offer.points_estimate||null;
   const rankTags=marks
@@ -141,7 +141,8 @@ function pointsEstimateHtml(est){
   const cards=est.cards.map(c=>`<li><span>${safe(c.card_name)} <small>${safe(c.ratios.join(', '))}</small></span><strong>${fmtPts(c.card_points)}</strong></li>`).join('');
   const notes=est.cards.flatMap(c=>c.notes.map(n=>`<p class="pe-note">${safe(c.card_short)} → ${safe(n)}.</p>`)).join('');
   return `<div class="points-estimate"><div class="pe-head"><strong>≈ ${fmtPts(est.lowest_card_points)} ${safe(est.lowest_cards.join(' or '))} points</strong><span class="tag est">ESTIMATE</span></div>
-    ${programs}<ul>${cards}</ul>${notes}<p class="pe-source">Values: ${safeLink(est.valuation_url,est.valuation_source)||safe(est.valuation_source)}</p></div>`;
+    ${programs}<p class="pe-source">Transfer ratios last checked ${safe(est.rates_checked_on || 'on an unknown date')}. Verify current rates with your issuer.</p>
+    <ul>${cards}</ul>${notes}<p class="pe-source">Values: ${safeLink(est.valuation_url,est.valuation_source)||safe(est.valuation_source)}</p></div>`;
 }
 
 /* ---------- sorting flights and hotels (cash / points) ---------- */
@@ -263,9 +264,15 @@ async function doSearch(){
     const response=await fetch('/api/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(getRequest())});
     const payload=await response.json();
     if(version!==searchVersion)return;
+    if(response.status===502){
+      el('status').textContent=payload.error||'Live search unavailable.';
+      el('warnings').innerHTML='<div class="warn">Live results are unavailable. Try again later. No demo prices were substituted.</div>';
+      return;
+    }
     if(!response.ok)throw new Error(payload.error||'Search failed');
     render(payload);
-    el('status').textContent=`Search complete • ${payload.query.mode==='demo'?'fictional data':'preliminary live listing estimates'} • prices in USD`;
+    const label=payload.partial_results?'Partial results':'Search complete';
+    el('status').textContent=`${label} • ${payload.query.mode==='demo'?'fictional data':'preliminary live listing estimates'} • prices in USD`;
   }catch(error){
     if(version!==searchVersion)return;
     el('status').textContent='Error: '+error.message;
