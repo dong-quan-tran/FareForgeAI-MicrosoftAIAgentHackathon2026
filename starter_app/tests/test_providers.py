@@ -1,4 +1,5 @@
 import os
+from urllib.error import URLError
 import random
 import unittest
 from unittest.mock import patch
@@ -275,6 +276,65 @@ class ProvidersTests(unittest.TestCase):
     def test_both_provider_errors_raise(self):
         with self.assertRaisesRegex(ValueError, "flights .* and hotels"):
             self.run_live(flight_error="down", hotel_error="down")
+
+    def test_page_two_failure_keeps_first_page_and_never_retries(self):
+        first = {**HOTELS, "serpapi_pagination": {"next_page_token": "next"}}
+        for failure in (TimeoutError("private"), URLError("private"), ValueError("private"),
+                        {"properties": 5}, ["not an object"], {"error": "private"}):
+            with self.subTest(failure=failure):
+                with patch("travel.providers._request", side_effect=[FLIGHT_OUT, FLIGHT_BACK, first, failure]) as req:
+                    flights, hotels, warnings = live_offers(live_query())
+                self.assertEqual(req.call_count, 4)
+                self.assertEqual(len(hotels), 3)
+                self.assertEqual(len(flights), 1)
+                self.assertTrue(any("first page" in w for w in warnings))
+                self.assertNotIn("private", str(warnings))
+                self.assertEqual(hotels[0]["source_url"], "https://example.com/hotel")
+                self.assertTrue(all(h["observed_utc"] and h["data_status"].startswith("LIVE") for h in hotels))
+
+    def test_malformed_listings_do_not_hide_valid_siblings(self):
+        invalid = [{"price": True}, {"price": 5, "flights": 1},
+                   {"price": 5, "flights": [{"departure_airport": "bad"}]}]
+        out = {**FLIGHT_OUT, "other_flights": invalid, "search_metadata": 1}
+        props = [None, {"total_rate": "bad"}, {"total_rate": {"extracted_lowest": True}}]
+        flights, hotels, warnings = self.run_live(
+            flights={"DFW": out, "JFK": FLIGHT_BACK},
+            hotels={"properties": props + HOTELS["properties"], "serpapi_pagination": 1})
+        self.assertEqual([f["base_per_traveler_usd"] for f in flights], [350])
+        self.assertEqual(len(hotels), 3)
+        self.assertTrue(any("skipped" in w.lower() for w in warnings))
+
+    def test_malformed_flights_preserve_hotels_without_echoing_errors(self):
+        for payload in (None, {"best_flights": "bad"}, {"error": "private"}, TimeoutError("private")):
+            with self.subTest(payload=payload):
+                with patch("travel.providers._request", side_effect=[payload, HOTELS]):
+                    flights, hotels, warnings = live_offers(live_query())
+                self.assertFalse(flights)
+                self.assertEqual(len(hotels), 3)
+                self.assertNotIn("private", str(warnings))
+                self.assertTrue(any("flight search failed" in w for w in warnings))
+
+    def test_source_links_drop_credentials(self):
+        self.assertIsNone(_safe_url("https://example.com/search?API_KEY=private"))
+        self.assertIsNone(_safe_url("https://user:private@example.com/test"))
+
+    def test_repeated_page_token_and_separate_retrieval_times(self):
+        token = {"next_page_token": "same"}
+        pages = [{"properties": [prop], "serpapi_pagination": token} for prop in HOTELS["properties"][:2]]
+        with patch("travel.providers._request", side_effect=[FLIGHT_OUT, FLIGHT_BACK, *pages]) as req, \
+                patch("travel.providers._now_utc", side_effect=["flight", "first", "second"]):
+            flights, hotels, _ = live_offers(live_query())
+        self.assertEqual(req.call_count, 4)
+        self.assertEqual(flights[0]["observed_utc"], "flight")
+        self.assertEqual([h["observed_utc"] for h in hotels], ["first", "second"])
+
+    def test_invalid_json_is_a_sanitized_provider_failure(self):
+        from io import BytesIO
+        with patch("travel.providers.urlopen", return_value=BytesIO(b"private invalid JSON")):
+            with self.assertRaises(providers.ProviderError) as error:
+                providers._fetch({"engine": "google_hotels"}, "fake")
+        self.assertEqual(error.exception.code, "invalid_response")
+        self.assertNotIn("private", str(error.exception))
 
     def test_live_offers_pass_through_engine(self):
         query = live_query(travelers=2)
