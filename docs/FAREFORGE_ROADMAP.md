@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-23 · **Stage** FF-03 in review · **Next task** Review [PR #3](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/3), then FF-04
+**Last reviewed** 2026-12-23 · **Stage** FF-03 merged · **Next task** FF-04 in progress
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -14,7 +14,7 @@ Help travelers answer three questions. What will this trip cost for my entire pa
 
 The first release should earn trust on a small set of searches. A traveler should be able to reproduce the arithmetic, see which listings were considered, and distinguish an award quote from an estimate derived from a cash price. Wider coverage and conversational search come after those guarantees hold.
 
-**Next deliverable** — finish review of FF-03, then make demo presets restore both baggage settings in FF-04. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
+**Next deliverable** — make demo presets restore both baggage settings in FF-04. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
 
 ### Resume here at the beginning of each session
 
@@ -32,7 +32,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-00 | Baseline and reproducible audit | — | Section 2, 59 tests passed |
 | [x] | FF-01 | Award baggage and complete costs | FF-00 | [PR #1](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/1) merged, four fee cases passed |
 | [x] | FF-02 | Preserve cheapest retrieved cash options | FF-00 | [PR #2](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/2) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51240551387) |
-| [ ] | FF-03 | Preserve partial provider results | FF-00 | [PR #3](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/3) in review, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51438884517) |
+| [x] | FF-03 | Preserve partial provider results | FF-00 | [PR #3](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/3) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51438884517) |
 | [ ] | FF-04 | Consistent trip presets | FF-00 | Three click-throughs in changing order |
 | [ ] | FF-05 | Continuous integration and browser checks | FF-00 | [FF-01 CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51239294454), broader coverage pending |
 | [ ] | FF-06 | Standalone product identity and docs | FF-01–05 | Fresh install and reviewed screenshots |
@@ -355,6 +355,10 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-23 · FF-03 merged, FF-04 started
+
+[PR #3](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/3) landed at `ef954574ee7ae025b5dcc789b32bbdae5c3bbfe4`. All three jobs passed. FF-04 work continues on `fix/demo-trip-presets`. The baseline suite has 78 passing tests. Reproduce Tokyo inheriting unchecked baggage, then verify the full preset sequence against evaluation/test_scenarios.json.
 
 ### 2026-12-23 · FF-03 — In review
 
