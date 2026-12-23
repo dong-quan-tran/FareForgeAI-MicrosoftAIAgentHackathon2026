@@ -7,9 +7,25 @@
 SERPAPI_KEY=YOUR_PRIVATE_API_KEY_HERE
 ```
 
-Then run `python server.py` and select **Live** in the browser. The backend makes **three** API calls: outbound one-way flight search, inbound one-way flight search, and hotel listings. It takes the first few results, builds an estimate, and flags uncertainty.
+Then run `python server.py` and select **Live** in the browser. A normal search requests two one-way flight listings and one hotel page. It can request one additional hotel page. There are no automatic retries.
 
 **Important:** Combining two one-way search prices is **not** the same as verifying an actual round-trip fare. This adapter does not retrieve carrier-specific checkout offers, bag fees, real hotel mandatory-fee details, or reward award inventory. The returned combination is a teaching scaffold, **not a production-quality bargain finder**.
+
+## Partial results and freshness
+
+The search endpoint retains the existing text warnings. Each entry in `warning_details` includes `component`, `code` and a safe display `message`. A `partial_page` entry also includes the underlying `cause`, such as `provider_timeout`.
+
+| Outcome | HTTP status | Behavior |
+|---|---|---|
+| Empty successful search or missing leg | 200 | Explain the missing inventory. Never construct a round trip from a single leg. |
+| Second hotel page fails | 200 | Keep first-page prices, links and retrieval times. Mark partial coverage even if that page had no priced listings. |
+| One provider fails | 200 | Keep the other provider's listings and set `partial_results` to true. |
+| Both providers fail | 502 | Return `upstream_failure` with sanitized reasons. Clear previous results. |
+| Invalid search input | 400 | Correct the inputs before searching again. |
+
+`partial_results` describes retrieval issues. The separate `summary.price_complete` describes fee evidence. A successful empty response can have both flags false. Provider messages, request URLs and credentials must stay out of errors.
+
+`observed_utc` records when FareForge retrieved a hotel page or completed the flight pair lookup. Upstream prices may have been cached. The `rates_checked_on` field on points estimates is the catalog review date, independent of listing retrieval time. Issuer transfer ratios, published point valuations and user preferences have different sources. A fresh flight search does not refresh issuer terms or verify award availability.
 
 ## Service references (verify terms and current docs yourself)
 - [SerpApi Google Flights API](https://serpapi.com/google-flights-api): engine `google_flights`, parameters include `departure_id`, `arrival_id`, `outbound_date`, `return_date`, `type`, `adults`.
