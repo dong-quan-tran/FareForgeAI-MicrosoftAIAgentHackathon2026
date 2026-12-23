@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-23 · **Stage** FF-04 merged · **Next task** FF-05 in progress
+**Last reviewed** 2026-12-23 · **Stage** FF-05 in review · **Next task** Review [PR #5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/5), then FF-06
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -14,7 +14,7 @@ Help travelers answer three questions. What will this trip cost for my entire pa
 
 The first release should earn trust on a small set of searches. A traveler should be able to reproduce the arithmetic, see which listings were considered, and distinguish an award quote from an estimate derived from a cash price. Wider coverage and conversational search come after those guarantees hold.
 
-**Next deliverable** — complete the remaining FF-05 checks. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
+**Next deliverable** — integrate FF-05 after review, then begin FF-06 with the traveler-facing README and product identity. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
 
 ### Resume here at the beginning of each session
 
@@ -34,7 +34,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-02 | Preserve cheapest retrieved cash options | FF-00 | [PR #2](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/2) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51240551387) |
 | [x] | FF-03 | Preserve partial provider results | FF-00 | [PR #3](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/3) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51438884517) |
 | [x] | FF-04 | Consistent trip presets | FF-00 | [PR #4](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/4) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51440155816) |
-| [ ] | FF-05 | Continuous integration and browser checks | FF-00 | [FF-01 CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51239294454), broader coverage pending |
+| [ ] | FF-05 | Continuous integration and browser checks | FF-00 | [PR #5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/5) in review, [all checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51457957763) |
 | [ ] | FF-06 | Standalone product identity and docs | FF-01–05 | Fresh install and reviewed screenshots |
 | [ ] | FF-07 | Accessible comparisons and filters | FF-06 | Keyboard and mobile walkthrough |
 | [ ] | FF-08 | Provider contracts, budgets and cache | FF-03 | Fake-clock and request-count tests |
@@ -355,6 +355,13 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-23 · FF-05 — In review
+
+- [PR #4](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/4) is merged. [PR #5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/5) is open on `ci/offline-regression-suite` at `cd26ae38aa1b1e9e94b78fff8dcf7378b84aa9e6`. Implementation, lockfile and test instructions are on the PR branch. Leave FF-05 unchecked until merged.
+- Added checks for required resources, valid JSON, data references, dated conversion sources, usable demo inventory, local links and keyboard navigation. The browser CI job verifies wheel hashes. On failure, it retains a minimal event log for three days. Randomized flight tests report the seed and case.
+- [GitHub Actions](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51457957763) passed with 84 offline tests each on Python 3.10 and 3.13 and seven Chromium tests covering desktop and mobile layouts. Local negative checks detected all nine deliberately introduced faults. An initial workflow YAML error was corrected before this successful run. Chromium ran in CI because the local download returned HTTP 403. No live provider or issuer terms were tested.
+- **Resume here** — check PR #5 reviews, latest commit and CI, then integrate after approval. Mark FF-05 complete and verify the main workflow before closing v1.1. Begin FF-06 by reviewing the README and traveler-facing text, preserving offline setup, hackathon history and attribution. Keep retrieval time and conversion verification dates separate throughout.
 
 ### 2026-12-23 · FF-04 merged, FF-05 started
 
