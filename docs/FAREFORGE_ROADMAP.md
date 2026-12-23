@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-23 · **Stage** FF-03 merged · **Next task** FF-04 in progress
+**Last reviewed** 2026-12-23 · **Stage** FF-04 in review · **Next task** Review [PR #4](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/4), then finish FF-05
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -14,7 +14,7 @@ Help travelers answer three questions. What will this trip cost for my entire pa
 
 The first release should earn trust on a small set of searches. A traveler should be able to reproduce the arithmetic, see which listings were considered, and distinguish an award quote from an estimate derived from a cash price. Wider coverage and conversational search come after those guarantees hold.
 
-**Next deliverable** — make demo presets restore both baggage settings in FF-04. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
+**Next deliverable** — integrate FF-04 after review and complete the remaining FF-05 checks. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
 
 ### Resume here at the beginning of each session
 
@@ -33,7 +33,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-01 | Award baggage and complete costs | FF-00 | [PR #1](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/1) merged, four fee cases passed |
 | [x] | FF-02 | Preserve cheapest retrieved cash options | FF-00 | [PR #2](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/2) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51240551387) |
 | [x] | FF-03 | Preserve partial provider results | FF-00 | [PR #3](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/3) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51438884517) |
-| [ ] | FF-04 | Consistent trip presets | FF-00 | Three click-throughs in changing order |
+| [ ] | FF-04 | Consistent trip presets | FF-00 | [PR #4](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/4) in review, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51440155816) |
 | [ ] | FF-05 | Continuous integration and browser checks | FF-00 | [FF-01 CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51239294454), broader coverage pending |
 | [ ] | FF-06 | Standalone product identity and docs | FF-01–05 | Fresh install and reviewed screenshots |
 | [ ] | FF-07 | Accessible comparisons and filters | FF-06 | Keyboard and mobile walkthrough |
@@ -355,6 +355,13 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-23 · FF-04 — In review
+
+- [PR #3](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/3) is merged. [PR #4](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/4) is open on `fix/demo-trip-presets` at `f08c169c470160166b999b321eb1a7a5edcbf44b`. Its changes are on the PR branch. Leave FF-04 unchecked until merged.
+- Both Tokyo clicks previously inherited an unchecked bag in the New York → Tokyo → Las Vegas → Tokyo sequence. Presets now restore trip details, both baggage flags and demo mode. Reward settings stay unchanged. No live search or conversion logic changed.
+- [All three jobs passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51440155816). Python 3.10 and 3.13 passed 78 offline tests each. Desktop and mobile Chromium verified the requests against the evaluation cases, rewards settings, demo banner, hotel occupancy and fictional totals of $1,003, $2,770 and $835. A delayed Tokyo response did not replace newer Las Vegas results in the desktop test. No paid requests.
+- **Resume here** — check PR #4 reviews, current head and CI. After integration, mark FF-04 complete. For FF-05, review the existing workflow and browser tests before adding missing JSON, fixture-reference and documentation-link checks. Check remaining keyboard and failure diagnostics coverage. Preserve the real-time price and conversion goals in FF-08 and FF-10.
 
 ### 2026-12-23 · FF-03 merged, FF-04 started
 
