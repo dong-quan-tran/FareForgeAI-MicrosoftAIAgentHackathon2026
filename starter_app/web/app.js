@@ -124,7 +124,7 @@ function offerHtml(offer,index,isHotel,query,marks=null){
   const link=safeLink(offer.source_url,isHotel?'Listing link':'View search');
   const est=offer.points_estimate||null;
   const rankTags=marks
-    ?`${marks.cheapest?'<span class="tag best">Lowest cash price</span>':''}${marks.fewestPoints?'<span class="tag points">Fewest points</span>':''}`
+    ?`${marks.cheapest?`<span class="tag best">${isLive(offer)?'Lowest retrieved cash estimate':'Lowest modeled cash price'}</span>`:''}${marks.fewestPoints?'<span class="tag points">Fewest points shown</span>':''}`
     :index===0?'<span class="tag best">Lowest known price</span>':'';
   const programTag=est?`<span class="tag program">${safe(est.programs.map(p=>p.short).join(' + '))} · ${safe(est.cards.map(c=>c.card_short).join(' + '))}</span>`
     :isLive(offer)?'<span class="tag no-points">No Chase/Amex points option</span>':'';
@@ -166,8 +166,8 @@ function offerMarks(items){
   return id=>({cheapest:id===cheapest,fewestPoints:id===fewest});
 }
 const sortNote=(kind,mode)=>mode==='points'
-  ?`Fewest card points first, whichever card (Chase or Amex) needs fewer. Live points are estimates; ${kind} without a points figure go last.`
-  :'Cheapest cash price first.';
+  ?`Fewest points among displayed offers first. For live estimates we use the lower Chase or Amex amount. Live points are estimates; ${kind} without a points figure go last.`
+  :'Lowest displayed cash amount first. Unknown fees are excluded.';
 function renderList(kind,animate){
   const list=lists[kind];
   const container=el(kind);

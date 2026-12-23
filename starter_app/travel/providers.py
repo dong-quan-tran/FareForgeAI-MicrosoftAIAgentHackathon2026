@@ -9,12 +9,14 @@ from __future__ import annotations
 import json
 import os
 from datetime import date, datetime, timezone
+from heapq import nsmallest
+from typing import NamedTuple
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from .engine import airports, hotel_city, number
 from .airline_points import top_compatible as top_compatible_flights
-from .hotel_points import TOP_HOTELS, top_compatible
+from .hotel_points import TOP_HOTELS, card_count as hotel_card_count, top_compatible
 
 ENDPOINT = "https://serpapi.com/search.json"
 HOTEL_SEARCH_NAMES = {"NYC": "New York City hotels", "TYO": "Tokyo hotels", "LAS": "Las Vegas hotels"}
@@ -70,7 +72,8 @@ def _primary_airport(value: str) -> str:
 
 def _flight_leg_fares(payload: dict) -> list[dict]:
     return [item for item in (payload.get("best_flights") or []) + (payload.get("other_flights") or [])
-            if isinstance(item, dict) and number(item.get("price"), -1) > 0][:12]
+            if isinstance(item, dict) and not isinstance(item.get("price"), bool)
+            and number(item.get("price"), -1) > 0]
 
 
 def _leg_summary(item: dict, direction: str, search_url: str | None = None) -> dict:
@@ -168,6 +171,53 @@ def _hotel_data(prop: dict, query: dict, index: int, observed_utc: str | None = 
             "observed_utc": observed_utc or _now_utc()}
 
 
+class _Leg(NamedTuple):
+    item: dict
+    price: float
+    destination_time: datetime
+
+
+def _priced_legs(payload: dict, origin: str, destination: str, day: str, *, returning: bool) -> list[_Leg]:
+    """Use the full fare as a tie-breaker so different ticket conditions stay distinct."""
+    unique = {}
+    for item in _flight_leg_fares(payload):
+        leg = _leg_summary(item, "")
+        if (leg["from"] and leg["from"] != origin) or (leg["to"] and leg["to"] != destination):
+            continue
+        departure = leg["depart_time"]
+        if departure and str(departure)[:10] != day:
+            continue
+        # Both times refer to the same airport in provider local time.
+        value = departure if returning else leg["arrive_time"]
+        try:
+            when = datetime.fromisoformat(str(value)).replace(tzinfo=None)
+        except ValueError:
+            # Missing times leave the independent one-way estimate unverified.
+            when = datetime.max if returning else datetime.min
+        unique[json.dumps(item, sort_keys=True)] = _Leg(item, leg["price_per_adult_usd"], when)
+    return [unique[key] for key in sorted(unique)]
+
+
+def _candidate_pairs(outbound: list[_Leg], inbound: list[_Leg]):
+    """Consider every leg but materialize at most 36 pairs for card ranking."""
+    returns = sorted(inbound, key=lambda leg: leg.destination_time)
+    departures = sorted(outbound, key=lambda leg: leg.destination_time, reverse=True)
+
+    def candidates():
+        # As arrivals get earlier, eligible returns can only be added. Each
+        # return enters once. Replacing the list preserves earlier snapshots.
+        best = []
+        for out in departures:
+            while returns and returns[-1].destination_time > out.destination_time:
+                best = sorted([*best, returns.pop()], key=lambda leg: leg.price)[:6]
+            if best:
+                yield out.price + best[0].price, out, best
+
+    for _, out, options in nsmallest(6, candidates(), key=lambda row: row[0]):
+        for back in options:
+            yield out.item, back.item
+
+
 def _live_flights(query: dict, key: str, observed: str) -> tuple[list[dict], list[str]]:
     origin = _primary_airport(query["origin"])
     destination = _primary_airport(query["destination"])
@@ -177,30 +227,28 @@ def _live_flights(query: dict, key: str, observed: str) -> tuple[list[dict], lis
     inbound = _request({**common, "departure_id": destination, "arrival_id": origin,
                         "outbound_date": query["return_date"]}, key)
     out_url, back_url = _search_url(outbound, "google_flights_url"), _search_url(inbound, "google_flights_url")
-    out_prices = _flight_leg_fares(outbound)
-    back_prices = _flight_leg_fares(inbound)
-    combos = []
-    for o in out_prices[:6]:  # pairs come from the two searches already made; no extra API calls
-        for i in back_prices[:6]:
-            combos.append(_flight_combo_data(o, i, query, origin, destination, len(combos) + 1,
-                                             observed, out_url, back_url))
+    out_prices = _priced_legs(outbound, origin, destination, query["depart_date"], returning=False)
+    back_prices = _priced_legs(inbound, destination, origin, query["return_date"], returning=True)
+    combos = [_flight_combo_data(o, i, query, origin, destination, index, observed, out_url, back_url)
+              for index, (o, i) in enumerate(_candidate_pairs(out_prices, back_prices), 1)]
     flights, compatible = top_compatible_flights(combos)
     notes = []
     if not out_prices or not back_prices:
         missing = " and ".join(name for name, legs in (("outbound", out_prices), ("return", back_prices)) if not legs)
         notes.append(f"Live flight search returned no priced {missing} listings for {origin} ↔ {destination} on these dates.")
-    elif flights:
+    elif not flights:
+        notes.append("No retrieved return departs after a matching outbound arrival.")
+    else:
         notes.append(_shortlist_note("outbound + return pairings", len(flights), len(combos), compatible,
                                      "the airline's own program or an alliance partner on both legs"))
     return flights, notes
 
 
 def _shortlist_note(kind: str, shown: int, total: int, compatible: int, how: str) -> str:
-    note = (f"Showing {shown} of {total} {kind}: those Chase or Amex points can pay for (via {how}) come first, "
-            "ranked by how many of the two cards can, then by price.")
+    note = (f"Showing {shown} of {total} {kind}. The lowest retrieved cash estimate is retained. "
+            f"Other slots favor Chase or Amex transfer estimates via {how}, then lower prices.")
     if compatible < shown:
-        note += (f" Only {compatible} qualified, so the remaining {shown - compatible} are the cheapest other options, "
-                 "marked as having no Chase/Amex points option.")
+        note += f" Only {compatible} qualified for a transfer estimate among the displayed options."
     return note
 
 
@@ -212,16 +260,26 @@ def _live_hotels(query: dict, key: str, observed: str) -> tuple[list[dict], list
               "check_out_date": query["return_date"], "adults": query["travelers"]}
     properties: list[dict] = []
     priced: list[dict] = []
+    seen = set()
+    qualifying = 0
     response = _request(params, key)
     for page in range(2):  # at most one extra page (one more API credit) to find enough card-compatible hotels
         page_properties = [p for p in (response.get("properties") or []) if isinstance(p, dict)]
         for property_item in page_properties:
+            # Preserve the existing request budget even when a cash-only hotel
+            # displaces a compatible one or duplicate listings are collapsed.
             hotel = _hotel_data(property_item, query, len(properties) + 1, observed)
+            if hotel and hotel_card_count(hotel["name"]):
+                qualifying += 1
+            identity = json.dumps(property_item, sort_keys=True)
+            if identity in seen:
+                continue
+            seen.add(identity)
             properties.append(property_item)
             if hotel:
                 priced.append(hotel)
         token = (response.get("serpapi_pagination") or {}).get("next_page_token")
-        if page == 1 or not token or top_compatible(priced)[1] >= TOP_HOTELS:
+        if page == 1 or not token or qualifying >= TOP_HOTELS:
             break
         response = _request({**params, "next_page_token": token}, key)
     hotels, compatible = top_compatible(priced)
@@ -264,6 +322,7 @@ def live_offers(query: dict) -> tuple[list[dict], list[dict], list[str]]:
     if len(errors) == 2:
         raise ValueError("Live search failed for " + " and ".join(errors))
     warnings = notes + [
+        "Cash minima cover retrieved listings only. Other pages may have lower prices. Points rankings cover displayed estimates only.",
         "Flights combine separate outbound and return one-way searches. These are not verified round-trip fares, and booking separately can change cost/protection.",
         "Flight prices were searched for 1 adult and multiplied by the traveler count. Seats for the whole party are not confirmed.",
         "Bag fees are not supplied by this live search. They are shown as Unknown and are NOT included in any price. Do not call this the all-in cheapest price.",

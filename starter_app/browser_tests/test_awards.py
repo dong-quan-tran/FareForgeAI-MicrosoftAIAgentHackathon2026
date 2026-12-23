@@ -121,3 +121,37 @@ class AwardBrowserTests(unittest.TestCase):
                     for box in (summary, page.locator('[data-offer-id="NYC-F2"]')):
                         expect(box).to_contain_text("Award taxes: $20.00")
                         expect(box).to_contain_text(f"Selected bags: ${fee}.00")
+
+    def test_live_cash_badges_survive_points_sort(self):
+        def provider(params, key):
+            if params["engine"] == "google_hotels":
+                return {"properties": [
+                    {"name": f"Hilton {i}", "total_rate": {"extracted_lowest": 200 + i}}
+                    for i in range(10)
+                ] + [{"name": "Independent", "total_rate": {"extracted_lowest": 100}}]}
+            outbound = params["departure_id"] == "DFW"
+            return {"best_flights": [
+                {"price": 200 + i, "flights": [{"airline": "United"}]} for i in range(13)
+            ], "other_flights": [{"price": 50 if outbound else 100, "flights": [{"airline": "Spirit"}]}]}
+
+        for mobile in (False, True):
+            with self.subTest(mobile=mobile):
+                page = self.open_demo(mobile)
+                page.locator("#mode").select_option("live")
+                with patch.dict(os.environ, {"SERPAPI_KEY": "fictional"}), \
+                        patch("travel.providers._request", side_effect=provider) as request:
+                    self.search(page)
+                self.assertEqual(request.call_count, 3)
+                expect(page.locator("#recommendations")).to_contain_text("$250.00")
+                expect(page.locator("#warnings")).to_contain_text("retrieved listings only")
+                for kind, price in (("flights", "$150.00"), ("hotels", "$100.00")):
+                    cards = page.locator(f"#{kind} article")
+                    expect(cards).to_have_count(10)
+                    badge = cards.filter(has_text="Lowest retrieved cash estimate")
+                    expect(badge).to_have_count(1)
+                    expect(cards.first).to_contain_text(price)
+                    winner = badge.get_attribute("data-offer-id")
+                    page.locator(f'[data-list="{kind}"] [data-sort="points"]').click()
+                    expect(cards.first).to_contain_text("Fewest points shown")
+                    expect(badge).to_have_attribute("data-offer-id", winner)
+                    expect(badge.locator(".cost")).to_contain_text(price)

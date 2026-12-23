@@ -1,6 +1,8 @@
 import os
+import random
 import unittest
 from unittest.mock import patch
+from travel import providers
 from travel.providers import _flight_leg_fares, _hotel_data, _primary_airport, _safe_url, live_offers
 from travel.engine import compare, validate
 
@@ -173,9 +175,84 @@ class ProvidersTests(unittest.TestCase):
         with patch("travel.providers._request", side_effect=respond):
             _, hotels, _ = live_offers(live_query())
         self.assertEqual(calls, [None, "tok"], "fetches exactly one extra page")
+        self.assertIn("Indie", [h["name"] for h in hotels])
         self.assertEqual(len(hotels), 10)
         self.assertTrue(all(h["name"].startswith("Westin") for h in hotels[:6]), "two-card hotels first")
         self.assertEqual(len({h["id"] for h in hotels}), 10)
+
+    def test_independent_cash_minimum_survives_ten_compatible_hotels(self):
+        cheap = {"name": "Independent", "total_rate": {"extracted_lowest": 100}}
+        chain = [{"name": f"Hilton {i}", "total_rate": {"extracted_lowest": 200 + i}}
+                 for i in range(10)]
+        payload = {"properties": chain + [cheap, dict(cheap)],
+                   "serpapi_pagination": {"next_page_token": "unused"}}
+        respond = fake_provider({"DFW": FLIGHT_OUT, "JFK": FLIGHT_BACK}, payload)
+        with patch("travel.providers._request", side_effect=respond) as request:
+            flights, hotels, warnings = live_offers(live_query())
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual(len(hotels), 10)
+        self.assertEqual([h["name"] for h in hotels].count("Independent"), 1)
+        self.assertTrue(any("Only 9 qualified" in w for w in warnings))
+        result = compare(live_query(), flights, hotels, warnings)
+        self.assertEqual(result["summary"]["hotel_offer_id"], "LIVE-H11")
+        self.assertEqual(result["hotels"][0]["total_cash_usd"], 100)
+        self.assertEqual(result["summary"]["known_trip_cash_usd"], 450)
+        self.assertFalse(result["summary"]["price_complete"])
+
+    def test_cash_minimum_beyond_both_leg_cutoffs(self):
+        for preceding in (6, 12, 100):
+            with self.subTest(preceding=preceding):
+                fares = [{"price": 200 + i} for i in range(preceding)]
+                out = {"best_flights": fares, "other_flights": [{"price": 50}]}
+                back = {"best_flights": fares, "other_flights": [{"price": 100}]}
+                respond = fake_provider({"DFW": out, "JFK": back}, HOTELS)
+                with patch("travel.providers._request", side_effect=respond) as request, \
+                     patch("travel.providers._flight_combo_data", wraps=providers._flight_combo_data) as build:
+                    flights, hotels, warnings = live_offers(live_query())
+                self.assertEqual(request.call_count, 3)
+                self.assertLessEqual(build.call_count, 36)
+                self.assertEqual(len(flights), 10)
+                self.assertEqual(min(f["base_per_traveler_usd"] for f in flights), 150)
+                result = compare(live_query(), flights, hotels, warnings)
+                self.assertEqual(result["summary"]["flight_offer_id"], result["flights"][0]["id"])
+                self.assertEqual(result["summary"]["known_trip_cash_usd"], 450)
+
+    def test_exclude_wrong_route_date_and_impossible_return(self):
+        def leg(price, arrival, origin="DFW", date="2027-03-11"):
+            return {"price": price, "flights": [{
+                "departure_airport": {"id": origin, "time": date + " 10:00"},
+                "arrival_airport": {"id": "JFK", "time": arrival}}]}
+
+        out = {"best_flights": [leg(1, "2027-03-11 14:00", origin="DAL"),
+                                leg(2, "2027-03-12 14:00", date="2027-03-12"),
+                                leg(3, "2027-03-15 11:00"), leg(50, "2027-03-11 14:00")]}
+        flights, _, _ = self.run_live(flights={"DFW": out, "JFK": FLIGHT_BACK})
+        self.assertEqual([f["base_per_traveler_usd"] for f in flights], [200])
+
+    def test_duplicate_legs_do_not_fill_slots_or_merge_distinct_fares(self):
+        leg = {"price": 50, "ticket_type": "basic"}
+        out = {"best_flights": [leg, dict(leg), dict(leg, ticket_type="flex")]}
+        flights, _, _ = self.run_live(flights={"DFW": out, "JFK": FLIGHT_BACK})
+        self.assertEqual(len(flights), 2)
+
+    def test_bounded_pairing_matches_exhaustive_minimum(self):
+        rng = random.Random(20261222)
+
+        def fares(field):
+            return [{"price": rng.randint(1, 1000), "flights": [{
+                field: {"time": f"2027-03-15 {rng.randrange(24):02d}:00"}}]}
+                for _ in range(rng.randint(1, 20))]
+
+        for _ in range(100):
+            out = fares("arrival_airport")
+            back = fares("departure_airport")
+            expected = [o["price"] + b["price"] for o in out for b in back
+                        if o["flights"][0]["arrival_airport"]["time"] <
+                        b["flights"][0]["departure_airport"]["time"]]
+            payload = {"DFW": {"best_flights": out}, "JFK": {"other_flights": back}}
+            flights, _, _ = self.run_live(flights=payload)
+            actual = [f["base_per_traveler_usd"] for f in flights]
+            self.assertEqual(min(actual, default=None), min(expected, default=None))
 
     def test_empty_flight_leg_is_reported(self):
         flights, _, warnings = self.run_live(flights={"DFW": FLIGHT_OUT, "JFK": {"best_flights": []}})

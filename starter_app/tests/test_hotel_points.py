@@ -72,9 +72,22 @@ class RankingTests(unittest.TestCase):
                   [{"name": f"Sheraton {i}", "stay_rate_usd": 500 - i} for i in range(5)] +
                   [{"name": "Indie", "stay_rate_usd": 10}])
         top, compatible = top_compatible(hotels)
-        self.assertEqual((len(top), compatible), (10, 10))
+        self.assertEqual((len(top), compatible), (10, 9))
         self.assertEqual([h["name"] for h in top[:5]], [f"Sheraton {i}" for i in (4, 3, 2, 1, 0)])
-        self.assertEqual([h["name"] for h in top[5:]], [f"Hyatt Place {i}" for i in range(5)])
+        self.assertEqual([h["name"] for h in top[5:9]], [f"Hyatt Place {i}" for i in range(4)])
+        self.assertEqual(top[-1]["name"], "Indie")
+
+    def test_cash_slot_limits_and_stable_ties(self):
+        a = {"name": "Indie A", "stay_rate_usd": 90}
+        b = {"name": "Indie B", "stay_rate_usd": 90}
+        c = {"name": "Westin", "stay_rate_usd": 200}
+        self.assertEqual(top_compatible([]), ([], 0))
+        self.assertEqual(top_compatible([a], limit=0), ([], 0))
+        for items in ([b, c, a], [a, b, c]):
+            self.assertEqual(top_compatible(items, limit=1), ([a], 0))
+            self.assertEqual(top_compatible(items, limit=2), ([c, a], 1))
+        self.assertEqual(top_compatible([b, a]), ([a, b], 0))
+        self.assertEqual(top_compatible([a, b, dict(c, stay_rate_usd=80)], limit=2)[1], 1)
 
     def test_top_compatible_never_returns_nothing(self):
         hotels = [{"name": "Indie B", "stay_rate_usd": 200}, {"name": "Westin", "stay_rate_usd": 900},
