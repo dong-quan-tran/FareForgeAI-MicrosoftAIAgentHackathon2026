@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-22 · **Stage** FF-01 in review · **Next task** Review [PR #1](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/1), then FF-02
+**Last reviewed** 2026-12-22 · **Stage** FF-01 merged · **Next task** FF-02 in progress
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -26,7 +26,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | Done | ID | Deliverable | Depends on | Completion evidence |
 |---|---|---|---|---|
 | [x] | FF-00 | Baseline and reproducible audit | — | Section 2, 59 tests passed |
-| [ ] | FF-01 | Award baggage and complete costs | FF-00 | [PR #1](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/1) in review, four fee cases passed |
+| [x] | FF-01 | Award baggage and complete costs | FF-00 | [PR #1](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/1) merged, four fee cases passed |
 | [ ] | FF-02 | Preserve cheapest retrieved cash options | FF-00 | Hotel and flight counterexamples |
 | [ ] | FF-03 | Preserve partial provider results | FF-00 | Page-two and timeout tests |
 | [ ] | FF-04 | Consistent trip presets | FF-00 | Three click-throughs in changing order |
@@ -347,6 +347,10 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-22 · FF-01 merged
+
+[PR #1](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/1) squash-merged at `36e2868a40d23e0a15ef0ed0be3d0c9b2c56a0b1` after all three checks passed. FF-02 starts from this commit on `fix/preserve-cash-minimum`.
 
 ### 2026-12-22 · FF-05 — First CI checks added to FF-01
 
