@@ -21,6 +21,12 @@ The UI always shows both payment boxes. `comparison_illustrative_award` returns 
 
 The candidate retains existing fields and adds `cash_alternative_offer_id`, `cash_alternative_usd`, `award_economic_cost_usd`, `trip_cash_outlay_usd`, `trip_economic_cost_usd`, and `scenario_only`.
 
+### Flight award charges (FF-01)
+
+For each traveler, supply full-itinerary award taxes in `award_taxes_per_traveler_usd` and fees for selected bags in `award_carry_on_per_traveler_usd` and `award_checked_bag_per_traveler_usd`. Zero confirms inclusion. Missing, null, Boolean, negative or non-finite charges are unknown. Cash ticket baggage rules do not establish award entitlements. The fictional flight awards assume included carry-ons and leave checked bags unknown.
+
+Multiply each selected charge by party size and round half up to cents before summing. The offer and selected flight comparison expose party totals in `award_taxes_usd` and `award_baggage_usd`. Their sum is `award_fees_usd` on the offer and `fees_usd` on the comparison. If any required award charge is unknown, the offer lists `award_unknown_fee_categories`, returns null for total award fees and economic cost, and stays out of the comparison. Known cash prices and independently eligible hotel awards remain available.
+
 Only one redemption is recommended. The other component is paid in cash. No combined program balance or transfer eligibility is assumed. Missing award taxes exclude a candidate. Earned points remain separate and are excluded from the award savings comparison.
 
 Fare/room conditions can differ between alternatives; the explanation flags that limitation. These are scenario comparisons, not verified equivalent booking quotes.
