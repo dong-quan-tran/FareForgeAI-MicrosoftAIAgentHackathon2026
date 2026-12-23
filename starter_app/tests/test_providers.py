@@ -237,23 +237,25 @@ class ProvidersTests(unittest.TestCase):
         self.assertEqual(len(flights), 2)
 
     def test_bounded_pairing_matches_exhaustive_minimum(self):
-        rng = random.Random(20261222)
+        seed = 20261222
+        rng = random.Random(seed)
 
         def fares(field):
             return [{"price": rng.randint(1, 1000), "flights": [{
                 field: {"time": f"2027-03-15 {rng.randrange(24):02d}:00"}}]}
                 for _ in range(rng.randint(1, 20))]
 
-        for _ in range(100):
-            out = fares("arrival_airport")
-            back = fares("departure_airport")
-            expected = [o["price"] + b["price"] for o in out for b in back
-                        if o["flights"][0]["arrival_airport"]["time"] <
-                        b["flights"][0]["departure_airport"]["time"]]
-            payload = {"DFW": {"best_flights": out}, "JFK": {"other_flights": back}}
-            flights, _, _ = self.run_live(flights=payload)
-            actual = [f["base_per_traveler_usd"] for f in flights]
-            self.assertEqual(min(actual, default=None), min(expected, default=None))
+        for case in range(100):
+            with self.subTest(seed=seed, case=case):
+                out = fares("arrival_airport")
+                back = fares("departure_airport")
+                expected = [o["price"] + b["price"] for o in out for b in back
+                            if o["flights"][0]["arrival_airport"]["time"] <
+                            b["flights"][0]["departure_airport"]["time"]]
+                payload = {"DFW": {"best_flights": out}, "JFK": {"other_flights": back}}
+                flights, _, _ = self.run_live(flights=payload)
+                actual = [f["base_per_traveler_usd"] for f in flights]
+                self.assertEqual(min(actual, default=None), min(expected, default=None))
 
     def test_empty_flight_leg_is_reported(self):
         flights, _, warnings = self.run_live(flights={"DFW": FLIGHT_OUT, "JFK": {"best_flights": []}})
