@@ -1,5 +1,7 @@
 """Exercise the real search form, HTTP handler and pricing engine in Chromium."""
+import json
 import os
+from pathlib import Path
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
@@ -193,3 +195,76 @@ class AwardBrowserTests(unittest.TestCase):
                     expect(page.locator("#hotels")).to_contain_text("No priced live hotels")
                     expect(page.locator("#results article")).to_have_count(0)
                     self.assertEqual(request.call_count, 9)
+
+    def test_presets_restore_trip_inputs_and_preserve_rewards(self):
+        path = Path(__file__).resolve().parents[2] / "evaluation" / "test_scenarios.json"
+        cases = {case["id"]: case for case in json.loads(path.read_text(encoding="utf-8"))["cases"]}
+        trips = {
+            "NYC": ("New York", "NYC-F1", 1003),
+            "TOKYO": ("Tokyo", "TYO-F3", 2770),
+            "LAS_VEGAS": ("Las Vegas", "LAS-F1", 835),
+        }
+        rewards = {"card_name": "Test card", "card_multiplier": 4,
+                   "point_value_cents": 1.25, "award_points_balance": 12345}
+        for mobile in (False, True):
+            with self.subTest(mobile=mobile), patch("server.live_offers") as live:
+                page = self.open_demo(mobile)
+                expect(page.locator("[data-case]")).to_have_count(len(trips))
+                page.locator("#cardName").fill("Test card")
+                page.locator("#cardMultiplier").fill("4")
+                page.locator("#pointValue").fill("1.25")
+                page.locator("#pointsBalance").fill("12345")
+                page.locator("#origin").fill("SFO")
+                page.locator("#travelers").fill("5")
+                page.locator("#mode").select_option("live")
+                page.locator("#carryOn").uncheck()
+                page.locator("#checkedBag").check()
+
+                for key in ("NYC", "TOKYO", "LAS_VEGAS", "TOKYO"):
+                    label, flight, total = trips[key]
+                    case = cases[key]
+                    with page.expect_response(self.origin + "/api/search") as response:
+                        page.get_by_role("button", name=label, exact=True).click()
+                    self.assertEqual(response.value.status, 200)
+                    fields = ("origin", "destination", "depart_date", "return_date",
+                              "travelers", "carry_on", "checked_bag")
+                    expected = {field: case[field] for field in fields}
+                    self.assertEqual(response.value.request.post_data_json,
+                                     {**expected, **rewards, "mode": "demo"})
+                    data = response.value.json()
+                    self.assertEqual(data["summary"]["flight_offer_id"], flight)
+                    self.assertEqual(data["summary"]["modeled_trip_cash_usd"], total)
+                    self.assertTrue(data["hotels"])
+                    for hotel in data["hotels"]:
+                        self.assertGreaterEqual(hotel["max_occupancy"], case["travelers"])
+                    expect(page.locator("#mode")).to_have_value("demo")
+                    expect(page.locator("#modeBanner")).to_contain_text("DEMO MODE")
+                    expect(page.locator("#recommendations")).to_contain_text(f"${total:,.2f}")
+                    expect(page.locator("#flights article").first).to_have_attribute("data-offer-id", flight)
+                live.assert_not_called()
+
+    def test_late_tokyo_response_cannot_replace_newer_vegas_results(self):
+        page = self.open_demo(False)
+        held = []
+
+        def hold_tokyo(route):
+            if route.request.post_data_json["destination"] == "TOKYO":
+                held.append((route, route.fetch()))
+            else:
+                route.continue_()
+
+        page.route("**/api/search", hold_tokyo)
+        with page.expect_request(self.origin + "/api/search"):
+            page.locator('[data-case="tokyo"]').click()
+        page.locator('[data-case="vegas"]').click()
+        summary = page.locator("#recommendations")
+        expect(summary).to_contain_text("$835.00")
+        self.assertEqual(len(held), 1)
+        route, response = held[0]
+        self.assertEqual(response.json()["summary"]["modeled_trip_cash_usd"], 2770)
+        with page.expect_event("requestfinished", predicate=lambda req: req == route.request) as finished:
+            route.fulfill(response=response)
+        self.assertEqual(finished.value.post_data_json["destination"], "TOKYO")
+        expect(page.locator("#flights article").first).to_have_attribute("data-offer-id", "LAS-F1")
+        expect(summary).to_contain_text("$835.00")
+        expect(page.locator("#searchButton")).to_be_enabled()
