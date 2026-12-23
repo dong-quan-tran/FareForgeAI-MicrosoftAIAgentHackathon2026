@@ -11,8 +11,9 @@ import os
 from datetime import date, datetime, timezone
 from heapq import nsmallest
 from typing import NamedTuple
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
+from http.client import HTTPException
+from urllib.error import URLError
+from urllib.parse import parse_qsl, urlencode, urlsplit
 from urllib.request import Request, urlopen
 from .engine import airports, hotel_city, number
 from .airline_points import top_compatible as top_compatible_flights
@@ -29,16 +30,42 @@ LIVE_STATUS = "LIVE SEARCH ESTIMATE / NOT CHECKOUT VERIFIED"
 def _request(params: dict, key: str) -> dict:
     url = ENDPOINT + "?" + urlencode({**params, "api_key": key})
     request = Request(url, headers={"User-Agent": "HackathonTravelAgent/1.0"})
+    with urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
+class ProviderError(ValueError):
+    """Only expose fixed messages to callers, never upstream bodies or request URLs."""
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        super().__init__(message)
+
+
+def _fetch(params: dict, key: str) -> dict:
     try:
-        with urlopen(request, timeout=30) as response:
-            payload = json.load(response)
-    except HTTPError as exc:
-        raise ValueError(f"Live provider HTTP error ({exc.code}). Check your API key and limits.") from exc
-    except URLError as exc:
-        raise ValueError(f"Cannot reach live provider: {exc.reason}") from exc
+        payload = _request(params, key)
+    except (OSError, HTTPException) as exc:
+        reason = exc.reason if isinstance(exc, URLError) else exc
+        if isinstance(reason, TimeoutError):
+            raise ProviderError("provider_timeout", "The provider timed out.") from exc
+        raise ProviderError("provider_unavailable", "Could not retrieve listings.") from exc
+    except ValueError as exc:
+        raise ProviderError("invalid_response", "The provider returned unreadable data.") from exc
+
+    fields = ("properties",) if params["engine"] == "google_hotels" else ("best_flights", "other_flights")
+    if not isinstance(payload, dict) or any(not isinstance(payload.get(f, []), list) for f in fields):
+        raise ProviderError("invalid_response", "The provider returned an unexpected format.")
     if payload.get("error"):
-        raise ValueError("Live provider rejected request: " + str(payload["error"])[:220])
+        raise ProviderError("provider_rejected", "The provider rejected this search.")
+    if payload and not any(f in payload for f in fields) and "search_metadata" not in payload:
+        raise ProviderError("invalid_response", "The provider omitted the listing data.")
     return payload
+
+
+def _notice(details: list[dict], component: str, code: str, message: str, **extra) -> str:
+    details.append({"component": component, "code": code, "message": message, **extra})
+    return message
 
 
 def _now_utc() -> str:
@@ -51,13 +78,16 @@ def _safe_url(value: object) -> str | None:
         return None
     try:
         parts = urlsplit(value.strip())
+        if parts.username is not None or any(k.lower() == "api_key" for k, _ in parse_qsl(parts.query)):
+            return None
     except ValueError:
         return None
     return value.strip() if parts.scheme in {"http", "https"} and parts.netloc else None
 
 
 def _search_url(payload: dict, field: str) -> str | None:
-    return _safe_url((payload.get("search_metadata") or {}).get(field))
+    metadata = payload.get("search_metadata")
+    return _safe_url(metadata.get(field)) if isinstance(metadata, dict) else None
 
 
 def _primary_airport(value: str) -> str:
@@ -70,10 +100,20 @@ def _primary_airport(value: str) -> str:
     return selected[0]
 
 
+def _valid_fare(item: object) -> bool:
+    if not isinstance(item, dict) or isinstance(item.get("price"), bool) or number(item.get("price")) <= 0:
+        return False
+    segments = item.get("flights", [])
+    return isinstance(segments, list) and all(
+        isinstance(segment, dict) and
+        all(isinstance(segment.get(field, {}), dict) for field in ("departure_airport", "arrival_airport"))
+        for segment in segments
+    )
+
+
 def _flight_leg_fares(payload: dict) -> list[dict]:
-    return [item for item in (payload.get("best_flights") or []) + (payload.get("other_flights") or [])
-            if isinstance(item, dict) and not isinstance(item.get("price"), bool)
-            and number(item.get("price"), -1) > 0]
+    items = payload.get("best_flights", []) + payload.get("other_flights", [])
+    return [item for item in items if _valid_fare(item)]
 
 
 def _leg_summary(item: dict, direction: str, search_url: str | None = None) -> dict:
@@ -140,12 +180,16 @@ def _nights(query: dict) -> int:
 
 
 def _hotel_data(prop: dict, query: dict, index: int, observed_utc: str | None = None) -> dict | None:
-    total_rate = prop.get("total_rate") or {}
+    total_rate = prop.get("total_rate")
+    if not isinstance(total_rate, dict) or isinstance(total_rate.get("extracted_lowest"), bool):
+        total_rate = {}
     total = number(total_rate.get("extracted_lowest"), -1)
     before_taxes = number(total_rate.get("extracted_before_taxes_fees"), -1)
     basis = "Listing total-stay rate (lowest, after listed taxes/fees)"
     if total <= 0:
-        nightly_rate = prop.get("rate_per_night") or {}
+        nightly_rate = prop.get("rate_per_night")
+        if not isinstance(nightly_rate, dict) or isinstance(nightly_rate.get("extracted_lowest"), bool):
+            return None
         nightly = number(nightly_rate.get("extracted_lowest"), -1)
         nights = _nights(query)
         if nightly <= 0 or nights <= 0:
@@ -218,14 +262,15 @@ def _candidate_pairs(outbound: list[_Leg], inbound: list[_Leg]):
             yield out.item, back.item
 
 
-def _live_flights(query: dict, key: str, observed: str) -> tuple[list[dict], list[str]]:
+def _live_flights(query: dict, key: str, details: list[dict]) -> tuple[list[dict], list[str]]:
     origin = _primary_airport(query["origin"])
     destination = _primary_airport(query["destination"])
     common = {"engine": "google_flights", "type": 2, "currency": "USD", "gl": "us", "hl": "en", "adults": 1}
-    outbound = _request({**common, "departure_id": origin, "arrival_id": destination,
+    outbound = _fetch({**common, "departure_id": origin, "arrival_id": destination,
                          "outbound_date": query["depart_date"]}, key)
-    inbound = _request({**common, "departure_id": destination, "arrival_id": origin,
+    inbound = _fetch({**common, "departure_id": destination, "arrival_id": origin,
                         "outbound_date": query["return_date"]}, key)
+    observed = _now_utc()
     out_url, back_url = _search_url(outbound, "google_flights_url"), _search_url(inbound, "google_flights_url")
     out_prices = _priced_legs(outbound, origin, destination, query["depart_date"], returning=False)
     back_prices = _priced_legs(inbound, destination, origin, query["return_date"], returning=True)
@@ -233,11 +278,17 @@ def _live_flights(query: dict, key: str, observed: str) -> tuple[list[dict], lis
               for index, (o, i) in enumerate(_candidate_pairs(out_prices, back_prices), 1)]
     flights, compatible = top_compatible_flights(combos)
     notes = []
+    skipped = sum(1 for payload in (outbound, inbound) for field in ("best_flights", "other_flights")
+                  for item in payload.get(field, []) if not _valid_fare(item))
+    if skipped:
+        notes.append(_notice(details, "flights", "unpriced_listing",
+                             f"Skipped {skipped} malformed or unpriced flight listing(s)."))
     if not out_prices or not back_prices:
         missing = " and ".join(name for name, legs in (("outbound", out_prices), ("return", back_prices)) if not legs)
-        notes.append(f"Live flight search returned no priced {missing} listings for {origin} ↔ {destination} on these dates.")
+        notes.append(_notice(details, "flights", "missing_leg",
+                             f"Live flight search returned no priced {missing} listings for {origin} ↔ {destination} on these dates."))
     elif not flights:
-        notes.append("No retrieved return departs after a matching outbound arrival.")
+        notes.append(_notice(details, "flights", "missing_leg", "No retrieved return departs after a matching outbound arrival."))
     else:
         notes.append(_shortlist_note("outbound + return pairings", len(flights), len(combos), compatible,
                                      "the airline's own program or an alliance partner on both legs"))
@@ -252,7 +303,7 @@ def _shortlist_note(kind: str, shown: int, total: int, compatible: int, how: str
     return note
 
 
-def _live_hotels(query: dict, key: str, observed: str) -> tuple[list[dict], list[str]]:
+def _live_hotels(query: dict, key: str, details: list[dict]) -> tuple[list[dict], list[str]]:
     city = hotel_city(query["destination"])
     hotel_query = HOTEL_SEARCH_NAMES.get(city, query["destination"] + " hotels")
     params = {"engine": "google_hotels", "q": hotel_query, "gl": "us", "hl": "en",
@@ -262,9 +313,15 @@ def _live_hotels(query: dict, key: str, observed: str) -> tuple[list[dict], list
     priced: list[dict] = []
     seen = set()
     qualifying = 0
-    response = _request(params, key)
+    notes = []
+    response = _fetch(params, key)
     for page in range(2):  # at most one extra page (one more API credit) to find enough card-compatible hotels
-        page_properties = [p for p in (response.get("properties") or []) if isinstance(p, dict)]
+        observed = _now_utc()
+        records = response.get("properties", [])
+        page_properties = [p for p in records if isinstance(p, dict)]
+        if len(page_properties) != len(records):
+            notes.append(_notice(details, "hotels", "invalid_listing",
+                                 f"Skipped {len(records) - len(page_properties)} malformed hotel listing(s)."))
         for property_item in page_properties:
             # Preserve the existing request budget even when a cash-only hotel
             # displaces a compatible one or duplicate listings are collapsed.
@@ -278,19 +335,35 @@ def _live_hotels(query: dict, key: str, observed: str) -> tuple[list[dict], list
             properties.append(property_item)
             if hotel:
                 priced.append(hotel)
-        token = (response.get("serpapi_pagination") or {}).get("next_page_token")
-        if page == 1 or not token or qualifying >= TOP_HOTELS:
+        if page == 1 or qualifying >= TOP_HOTELS:
             break
-        response = _request({**params, "next_page_token": token}, key)
+        pagination = response.get("serpapi_pagination", {})
+        token = pagination.get("next_page_token") if isinstance(pagination, dict) else None
+        if not isinstance(pagination, dict) or (token is not None and not isinstance(token, str)):
+            notes.append(_notice(details, "hotels", "partial_page",
+                                 "Only the first page of hotels was retrieved. Invalid pagination data.",
+                                 cause="invalid_response"))
+            break
+        if not token:
+            break
+        try:
+            response = _fetch({**params, "next_page_token": token}, key)
+        except ProviderError as exc:
+            notes.append(_notice(details, "hotels", "partial_page",
+                                 f"Only the first page of hotels was retrieved. {exc} More prices may be available.",
+                                 cause=exc.code))
+            break
     hotels, compatible = top_compatible(priced)
-    notes = []
     if not properties:
-        notes.append(f"Live hotel search for “{hotel_query}” returned no listings for these dates.")
+        notes.append(_notice(details, "hotels", "empty_results",
+                             f"Live hotel search for “{hotel_query}” returned no listings on the retrieved pages."))
     elif not priced:
-        notes.append(f"Live hotel search returned {len(properties)} listing(s), but none included a price for these dates.")
+        notes.append(_notice(details, "hotels", "unpriced_listing",
+                             f"Live hotel search returned {len(properties)} listing(s), but none included a price for these dates."))
     else:
         if len(priced) < len(properties):
-            notes.append(f"{len(properties) - len(priced)} hotel listing(s) had no price and were left out.")
+            notes.append(_notice(details, "hotels", "unpriced_listing",
+                                 f"{len(properties) - len(priced)} hotel listing(s) had no price and were left out."))
         notes.append(_shortlist_note("priced hotels", len(hotels), len(priced), compatible,
                                      "the hotel chain's loyalty program"))
     if any(h["rate_basis"].startswith("Estimate") for h in hotels):
@@ -298,29 +371,30 @@ def _live_hotels(query: dict, key: str, observed: str) -> tuple[list[dict], list
     return hotels, notes
 
 
-def live_offers(query: dict) -> tuple[list[dict], list[dict], list[str]]:
+def live_offers(query: dict, *, warning_details: list[dict] | None = None) -> tuple[list[dict], list[dict], list[str]]:
     key = os.environ.get("SERPAPI_KEY", "").strip()
     if not key:
         raise ValueError("Live mode requires SERPAPI_KEY. Copy .env.example to .env and provide your own key, or use Demo mode.")
-    observed = _now_utc()
-    flights: list[dict] = []
-    hotels: list[dict] = []
+    details = warning_details if warning_details is not None else []
     notes: list[str] = []
-    errors: list[str] = []
-    try:
-        flights, flight_notes = _live_flights(query, key, observed)
-        notes += flight_notes
-    except ValueError as exc:
-        errors.append(f"flights ({exc})")
-        notes.append(f"Live flight search failed: {exc} No flight results are shown; demo prices were NOT substituted.")
-    try:
-        hotels, hotel_notes = _live_hotels(query, key, observed)
-        notes += hotel_notes
-    except ValueError as exc:
-        errors.append(f"hotels ({exc})")
-        notes.append(f"Live hotel search failed: {exc} No hotel results are shown; demo prices were NOT substituted.")
+    errors = []
+
+    def search(component, fetch):
+        try:
+            offers, messages = fetch(query, key, details)
+            notes.extend(messages)
+            return offers
+        except ProviderError as exc:
+            errors.append(f"{component}s ({exc})")
+            notes.append(_notice(details, component + "s", exc.code,
+                                 f"Live {component} search failed: {exc} No {component} results are shown. "
+                                 "Demo prices were NOT substituted."))
+            return []
+
+    flights = search("flight", _live_flights)
+    hotels = search("hotel", _live_hotels)
     if len(errors) == 2:
-        raise ValueError("Live search failed for " + " and ".join(errors))
+        raise ProviderError("upstream_failure", "Live search failed for " + " and ".join(errors))
     warnings = notes + [
         "Cash minima cover retrieved listings only. Other pages may have lower prices. Points rankings cover displayed estimates only.",
         "Flights combine separate outbound and return one-way searches. These are not verified round-trip fares, and booking separately can change cost/protection.",
