@@ -70,7 +70,9 @@ class AwardBrowserTests(unittest.TestCase):
                 page = self.open_demo(mobile)
                 summary = page.locator("#recommendations")
                 flight = page.locator('[data-offer-id="NYC-F2"]')
-                expect(summary).to_contain_text("flight award: NYC-F2")
+                # At 90,000 points the hotel ties cash and beats the flight.
+                expect(summary).to_contain_text("hotel award: NYC-H2")
+                expect(summary).to_contain_text("Cash and points have equal modeled value")
                 expect(flight).to_contain_text("Selected bags: $0.00")
                 bag = page.locator("#checkedBag")
                 bag.focus()
@@ -85,6 +87,10 @@ class AwardBrowserTests(unittest.TestCase):
                 page.locator('[data-list="flights"] [data-sort="points"]').click()
                 expect(page.locator("#flights article").first).to_have_attribute("data-offer-id", "NYC-F2")
                 expect(flight).to_contain_text("Unknown: checked bag fees")
+                # Isolate the affordable flight without changing any fixture.
+                page.locator("#pointsBalance").fill("18000")
+                self.search(page)
+                expect(summary).to_contain_text("No eligible points scenario to compare")
                 bag.uncheck()
                 self.search(page)
                 expect(summary).to_contain_text("flight award: NYC-F2")
