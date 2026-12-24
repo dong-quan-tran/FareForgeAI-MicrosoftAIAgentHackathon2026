@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-23 · **Stage** v1.2 in progress · **Next task** FF-07 comparison experience
+**Last reviewed** 2026-12-23 · **Stage** v1.2 in progress · **Next task** FF-07 in review
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -36,7 +36,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-04 | Consistent trip presets | FF-00 | [PR #4](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/4) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51440155816) |
 | [x] | FF-05 | Continuous integration and browser checks | FF-00 | [PR #5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/5) merged, [all checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51457957763) |
 | [x] | FF-06 | Standalone product identity and docs | FF-01–05 | [PR #6](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/6) merged, Linux and Windows launch verified, three layouts reviewed |
-| [ ] | FF-07 | Accessible comparisons and filters | FF-06 | Trip context and edit handling in progress |
+| [ ] | FF-07 | Accessible comparisons and filters | FF-06 | [PR #7](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/7) in review, keyboard and zoom checks passed |
 | [ ] | FF-08 | Provider contracts, budgets and cache | FF-03 | Fake-clock and request-count tests |
 | [ ] | FF-09 | Flexible dates and airports | FF-02, FF-08 | Bounded search matrix with coverage report |
 | [ ] | FF-10 | Per-program balances and transfer rules | FF-01 | Catalog and rounding tests |
@@ -344,6 +344,7 @@ The portability script runs all Python tests and rejects any local .env file in 
 | D5 | Keep the model optional and arithmetic deterministic | Evaluate providers using the same evidence and cost tests |
 | D6 | Treat multi-airport searches, alerts and public hosting as separate cost decisions | Record scope, usage caps and provider terms before enabling them |
 | D7 | Lead with the traveler comparison and link to [project history](PROJECT_HISTORY.md) | Preserve submission paths, credits and links |
+| D8 | Keep the original trip comparison while filtering | Show which picks are hidden and provide a way to restore each list independently |
 
 **Questions for later milestones**
 
@@ -355,6 +356,12 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-23 · FF-07 — Comparison, filters and evidence
+
+- Continued [PR #7](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/7) on `feat/comparison-search-context` from `57338712d01b1ca2a09b8b9a38e048314f9a3505`. The original search totals remain labeled as unfiltered. A hidden pick link restores only its own list and focuses the offer. New searches reset both sets of filters.
+- Added expandable pricing sources, party and fee details. Reviewed Chromium screenshots at 320, 375, 768 and 1440 CSS pixels. The first 200% CSS zoom case measured 671 pixels inside a 640 pixel viewport. After switching to container queries, [the same test passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51486004489). All four jobs passed on that revision. Provider responses were mocked.
+- Check the latest CI and review feedback before merging. After merge, verify main and update the tracker before beginning FF-08.
 
 ### 2026-12-23 · FF-07 — Trip context and edits
 

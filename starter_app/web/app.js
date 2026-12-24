@@ -73,7 +73,7 @@ function unknownFees(offer,isHotel,query){
 }
 function bagStatus(included,fee,selected,incomplete){
   if(included===true)return 'Included';
-  if(included==null&&incomplete)return 'Unknown';
+  if(fee==null || (included==null&&incomplete))return 'Unknown';
   const amount=`${money(Number(fee)||0)} / traveler`;
   return selected?amount:`${amount} (not selected)`;
 }
@@ -118,6 +118,11 @@ function evidenceHtml(offer,isHotel,query,missing,observed,link){
   if(isHotel){
     rows.push(['Room',offer.room_type||'Unknown'],
               ['Cancellation',offer.refundable==null?'Unknown':offer.refundable?'Refundable listed':'Nonrefundable listed']);
+  }
+  if(!isHotel){
+    for(const [key,label] of [['carry_on','Carry-on'],['checked_bag','Checked bag']]){
+      rows.push([label,query[key]?bagStatus(offer[key+'_included'],offer[key+'_per_traveler_usd'],true,offer.fees_incomplete):'Not selected']);
+    }
   }
   if(offer.award_program)rows.push(['Award program',offer.award_program]);
   return `<details class="evidence"><summary>Price breakdown and source</summary>
@@ -195,13 +200,18 @@ function matchesFilters(offer,filters){
   if(filters.Fees && filters.Fees!==(offerComplete(offer)?'known':'unknown'))return false;
   if(filters.Program){
     const names=programs(offer);
-    if(filters.Program==='unknown'?names.length:!names.includes(filters.Program))return false;
+    if(filters.Program==='unknown' ? names.length>0 : !names.includes(filters.Program))return false;
   }
   const matches=(key,actual)=>!filters[key] || filters[key]===actual;
   const yesNo=(value,yes,no)=>value==null?'unknown':value?yes:no;
+  const bag=key=>{
+    if(offer[key+'_included']===true)return 'included';
+    if(offer[key+'_included']==null || offer[key+'_per_traveler_usd']==null)return 'unknown';
+    return offer[key+'_per_traveler_usd']>0?'extra':'included';
+  };
   if(!matches('Refund',yesNo(offer.refundable,'yes','no')))return false;
-  if(!matches('Bags',yesNo(offer.checked_bag_included,'included','extra')))return false;
-  if(!matches('Carry',yesNo(offer.carry_on_included,'included','extra')))return false;
+  if(!matches('Bags',bag('checked_bag')))return false;
+  if(!matches('Carry',bag('carry_on')))return false;
   if(!matches('Stops',offer.stops==null?'unknown':String(Math.min(2,offer.stops))))return false;
   if(!filters.Duration)return true;
   const minutes=offer.duration_minutes;
@@ -245,7 +255,8 @@ for(const kind of Object.keys(lists)){
 function updatePickLinks(){
   for(const link of el('recommendations').querySelectorAll('[data-pick]')){
     const hidden=!el(link.dataset.pick);
-    link.textContent=link.dataset.label+(hidden?' (hidden · reset '+link.dataset.kind+' and show)':'');
+    const listName=link.dataset.kind==='flights'?'flight':'hotel';
+    link.textContent=link.dataset.label+(hidden?' (hidden · reset '+listName+' filters to show)':'');
   }
 }
 
@@ -268,7 +279,8 @@ function pickLinks(summary,award){
     const awardId=award?.kind===type.toLowerCase()?award.offer_id:null;
     for(const id of new Set([cashId,awardId])){
       if(!id)continue;
-      const label=type+' '+id+(id===awardId && id!==cashId?' · points':' · cash');
+      const payment=id===awardId ? (id===cashId?'cash and points':'points') : 'cash';
+      const label=type+' '+id+' · '+payment;
       const target=kind+'-'+id;
       links.push(`<a href="#${safe(encodeURIComponent(target))}" data-kind="${kind}" data-pick="${safe(target)}" data-label="${safe(label)}">${safe(label)}</a>`);
     }
@@ -422,7 +434,7 @@ function clearResults(){
 }
 // Editing a search also invalidates responses that have not arrived yet.
 el('tripForm').addEventListener('input',()=>{
-  if(el('editNotice').textContent)return;
+  if(!currentQuery && !el('searchButton').disabled && !el('status').textContent)return;
   ++searchVersion;
   clearResults();
   el('status').textContent='';

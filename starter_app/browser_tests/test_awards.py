@@ -358,6 +358,7 @@ class AwardBrowserTests(unittest.TestCase):
         page.locator('[data-case="vegas"]').click()
         summary = page.locator("#recommendations")
         expect(summary).to_contain_text("$835.00")
+        expect(summary.get_by_role("link", name="Hotel LAS-H2 · cash and points")).to_have_count(1)
         self.assertEqual(len(held), 1)
         route, response = held[0]
         self.assertEqual(response.json()["summary"]["modeled_trip_cash_usd"], 2770)
@@ -449,5 +450,6 @@ class AwardBrowserTests(unittest.TestCase):
             offer.locator("summary").click()
         expect(page.locator("#recommendations")).to_contain_text("unconfirmed mandatory charges")
         if folder := os.environ.get("FAREFORGE_DEMO_SCREENSHOTS"):
+            Path(folder).mkdir(parents=True, exist_ok=True)
             page.screenshot(path=Path(folder) / "zoom.png", full_page=True, animations="disabled")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 640)

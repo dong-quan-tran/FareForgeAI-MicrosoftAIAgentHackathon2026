@@ -15,6 +15,10 @@ Both desktop and mobile Chromium layouts exercise the NYC baggage toggle, points
 
 To reproduce a failure, read the mobile and fee values in the failing subtest. Run the same command with `-k unknown_checked_bag` or `-k known_award_bag` to isolate one test.
 
+## Check the comparison
+
+From `starter_app`, run `python -m unittest discover -s browser_tests -k filters -v` for the filtered comparison and evidence cases. The tests hide selected offers, restore a single list by keyboard, and check unknown fees and program information. The narrow layout uses a 320 CSS pixel viewport. A separate 200% CSS zoom case includes an unbroken carrier name and no images.
+
 ## Review the fictional demo
 
 The layout test checks for horizontal overflow at 320, 375, 768 and 1440 CSS pixels. To save the full page and comparison panel at each width, run this from `starter_app` after installing the browser dependencies.
