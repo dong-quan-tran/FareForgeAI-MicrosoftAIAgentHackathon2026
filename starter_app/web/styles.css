@@ -309,9 +309,19 @@ select:focus {
   border-top: 1px solid var(--border);
   margin-top: 24px;
 }
+.rewards-head summary {
+  cursor: pointer;
+  font-size: 18px;
+  font-weight: 750;
+  margin-bottom: 16px;
+}
+:is(button, summary, input, select, a):focus-visible {
+  outline: 3px solid #176958;
+  outline-offset: 3px;
+}
 .input-note {
-  font-size: 11px;
-  color: #788995;
+  font-size: 13px;
+  color: #496470;
   line-height: 1.5;
 }
 .primary {
@@ -442,6 +452,29 @@ select:focus {
 }
 .results {
   padding-bottom: 32px;
+}
+#tripContext:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 22px;
+  border-left: 4px solid #25715a;
+  background: #e6f4ec;
+  padding: 16px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#tripRoute {
+  font-size: 18px;
+}
+#editNotice:empty {
+  margin: 0;
+}
+#editNotice {
+  font-size: 14px;
+  color: #75480d;
 }
 .status {
   color: #58717c;
@@ -676,7 +709,7 @@ footer {
     grid-template-columns: 1fr;
   }
   .hero h1 {
-    font-size: 50px;
+    font-size: clamp(40px, 13vw, 50px);
   }
   .section-heading h2 {
     font-size: 27px;
@@ -693,6 +726,7 @@ footer {
   }
   .nav {
     height: 66px;
+    gap: 8px;
   }
   .toplink {
     font-size: 11px;
@@ -1045,4 +1079,20 @@ footer {
 }
 .warnings-bottom {
   margin-top: 24px;
+}
+
+@media (max-width: 360px) {
+  .section-heading {
+    flex-wrap: wrap;
+  }
+  .logo {
+    font-size: 21px;
+  }
+  .hero-copy {
+    padding: 26px;
+  }
+  .two-results > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }

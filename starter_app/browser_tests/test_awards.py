@@ -85,7 +85,7 @@ class AwardBrowserTests(unittest.TestCase):
 
     def test_demo_layouts(self):
         page = self.open_demo(False)
-        for width in (375, 768, 1440):
+        for width in (320, 375, 768, 1440):
             with self.subTest(width=width):
                 page.set_viewport_size({"width": width, "height": 900})
                 expect(page.locator("#recommendations")).to_contain_text("$1,003.00")
@@ -106,6 +106,12 @@ class AwardBrowserTests(unittest.TestCase):
         page.keyboard.press("Space")
         expect(page.locator("#checkedBag")).to_be_checked()
         page.keyboard.press("Tab")
+        rewards = page.locator(".rewards-head summary")
+        expect(rewards).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.locator("#cardName")).to_be_hidden()
+        page.keyboard.press("Space")
+        page.keyboard.press("Tab")
         expect(page.locator("#cardName")).to_be_focused()
         with page.expect_response(self.origin + "/api/search") as response:
             page.keyboard.press("Enter")
@@ -119,6 +125,41 @@ class AwardBrowserTests(unittest.TestCase):
         expect(points).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#flights article").first).to_have_attribute("data-offer-id", "NYC-F2")
         expect(points).to_be_focused()
+
+    def test_edits_clear_completed_and_pending_results(self):
+        page = self.open_demo(True)
+        context = page.locator("#tripContext")
+        for value in ("DALLAS → NYC", "2027-03-11 to 2027-03-15", "1 traveler", "carry-on"):
+            expect(context).to_contain_text(value)
+        page.locator("#pointValue").fill("2")
+        expect(page.locator("#editNotice")).to_contain_text("Search again")
+        expect(context).to_be_hidden()
+        expect(page.locator("#results article")).to_have_count(0)
+        expect(page.locator("#recommendations")).to_be_empty()
+
+        held = []
+
+        def delay(route):
+            held.append(route)
+
+        page.route("**/api/search", delay)
+        with page.expect_request(self.origin + "/api/search"):
+            page.locator('[data-case="tokyo"]').click()
+        page.locator("#destination").fill("NYC")
+        expect(page.locator("#searchButton")).to_be_enabled()
+        expect(page.locator("#results")).to_have_attribute("aria-busy", "false")
+        route, = held
+        with page.expect_event("requestfinished", predicate=lambda req: req == route.request):
+            route.fulfill(response=route.fetch())
+        page.unroute("**/api/search", delay)
+        expect(context).to_be_hidden()
+        expect(page.locator("#results article")).to_have_count(0)
+        expect(page.locator("#editNotice")).to_contain_text("Search again")
+        page.locator('[data-case="tokyo"]').click()
+        expect(context).to_contain_text("DALLAS → TOKYO")
+        expect(context).to_contain_text("2 travelers · Bag costs: carry-on + checked bag")
+        expect(page.locator("#editNotice")).to_be_empty()
+        expect(page.locator("#recommendations")).to_contain_text("$2,770.00")
 
     def test_unknown_checked_bag_keeps_hotel_and_restores_flight(self):
         for mobile in (False, True):

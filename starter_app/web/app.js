@@ -228,7 +228,19 @@ function emptyHtml(kind,mode){
     :`<div class="empty">No priced live ${kind} for this search. See the warnings above for the reason. Fictional demo prices are never substituted.</div>`;
 }
 
+function showTripContext(query){
+  const bags=[];
+  if(query.carry_on)bags.push('carry-on');
+  if(query.checked_bag)bags.push('checked bag');
+  const baggage=bags.length ? 'Bag costs: '+bags.join(' + ') : 'No bag costs selected';
+  el('tripRoute').textContent=query.origin+' → '+query.destination;
+  el('tripDates').textContent=query.depart_date+' to '+query.return_date;
+  el('tripParty').textContent=query.travelers+(query.travelers===1?' traveler':' travelers')+' · '+baggage;
+  el('tripContext').hidden=false;
+}
+
 function render(data){
+  showTripContext(data.query);
   const mode=data.query.mode;
   el('modeBanner').className=`mode-banner ${mode}`;
   el('modeBanner').innerHTML=mode==='demo'
@@ -251,16 +263,30 @@ function render(data){
   el('recommendations').innerHTML=`<div class="reco-box"><h3>Your cash-versus-points comparison</h3>${comparison}${summary.recommendations.map(s=>`<p>${safe(s)}</p>`).join('') || '<p>No recommendation available. Try another search.</p>'}<p><strong>Before booking:</strong> Verify exact flights, room conditions, required fees, and award availability with the provider.</p></div>`;
 }
 function clearResults(){
+  el('tripContext').hidden=true;
+  el('warnings').textContent='';
   el('modeBanner').className='mode-banner';el('modeBanner').innerHTML='';
   for(const id of ['flights','hotels','recommendations','flightCount','hotelCount'])el(id).innerHTML='';
   currentQuery=null;lists.flights.items=[];lists.hotels.items=[];
   el('flightsSortNote').textContent='';el('hotelsSortNote').textContent='';
 }
+// Editing a search also invalidates responses that have not arrived yet.
+el('tripForm').addEventListener('input',()=>{
+  if(!currentQuery && !el('searchButton').disabled && !el('status').textContent)return;
+  ++searchVersion;
+  clearResults();
+  el('status').textContent='';
+  el('results').setAttribute('aria-busy','false');
+  el('searchButton').disabled=false;
+  el('editNotice').textContent='Search details changed. Search again to update the comparison.';
+});
+
 async function doSearch(){
+  el('editNotice').textContent='';
   const version=++searchVersion;
   const button=el('searchButton');button.disabled=true;
   el('results').setAttribute('aria-busy','true');
-  clearResults();el('warnings').innerHTML='';
+  clearResults();
   el('status').textContent='Searching and comparing. Live API calls may take longer…';
   try{
     const response=await fetch('/api/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(getRequest())});
@@ -278,8 +304,8 @@ async function doSearch(){
   }catch(error){
     if(version!==searchVersion)return;
     el('status').textContent='Error: '+error.message;
-    el('warnings').innerHTML='<div class="warn">Check your inputs or live API configuration. See README.md.</div>';
     clearResults();
+    el('warnings').innerHTML='<div class="warn">Check your inputs or live API configuration. See README.md.</div>';
   }finally{if(version===searchVersion){button.disabled=false;el('results').setAttribute('aria-busy','false');}}
 }
 doSearch();

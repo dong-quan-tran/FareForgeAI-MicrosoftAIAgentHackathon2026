@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-23 · **Stage** v1.1 complete · **Next task** FF-06 in review
+**Last reviewed** 2026-12-23 · **Stage** v1.2 in progress · **Next task** FF-07 comparison experience
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -14,7 +14,7 @@ Help travelers answer three questions. What will this trip cost for my entire pa
 
 The first release should earn trust on a small set of searches. A traveler should be able to reproduce the arithmetic, see which listings were considered, and distinguish an award quote from an estimate derived from a cash price. Wider coverage and conversational search come after those guarantees hold.
 
-**Next deliverable** — begin v1.2 with the traveler-facing README and product identity. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
+**Next deliverable** — make the comparison accessible and keep results tied to the submitted trip. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
 
 ### Resume here at the beginning of each session
 
@@ -35,8 +35,8 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-03 | Preserve partial provider results | FF-00 | [PR #3](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/3) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51438884517) |
 | [x] | FF-04 | Consistent trip presets | FF-00 | [PR #4](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/4) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51440155816) |
 | [x] | FF-05 | Continuous integration and browser checks | FF-00 | [PR #5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/5) merged, [all checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51457957763) |
-| [ ] | FF-06 | Standalone product identity and docs | FF-01–05 | [PR #6](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/6) in review, Linux and Windows launch verified, three layouts reviewed |
-| [ ] | FF-07 | Accessible comparisons and filters | FF-06 | Keyboard and mobile walkthrough |
+| [x] | FF-06 | Standalone product identity and docs | FF-01–05 | [PR #6](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/6) merged, Linux and Windows launch verified, three layouts reviewed |
+| [ ] | FF-07 | Accessible comparisons and filters | FF-06 | Trip context and edit handling in progress |
 | [ ] | FF-08 | Provider contracts, budgets and cache | FF-03 | Fake-clock and request-count tests |
 | [ ] | FF-09 | Flexible dates and airports | FF-02, FF-08 | Bounded search matrix with coverage report |
 | [ ] | FF-10 | Per-program balances and transfer rules | FF-01 | Catalog and rounding tests |
@@ -355,6 +355,12 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-23 · FF-07 — Trip context and edits
+
+- PR #6 merged at `838cfbbab94e49a3ede84b03dbe4eb165529cacf`. [Main checks](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51478023235) passed. Started `feat/comparison-search-context` there.
+- Reproduced a late response filling the comparison after editing the destination in a Node harness. Edits now clear results, invalidate the pending response and prompt another search. The comparison header uses the returned query. Added collapsible rewards preferences and valuation help.
+- Verify the 320 pixel layout, keyboard controls and delayed response test in Chromium. Next, link the summary to the selected cards, then address filters and evidence. Keep FF-07 open.
 
 ### 2026-12-23 · FF-06 — Layout and setup verification
 

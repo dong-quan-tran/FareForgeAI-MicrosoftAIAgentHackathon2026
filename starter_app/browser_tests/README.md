@@ -17,7 +17,7 @@ To reproduce a failure, read the mobile and fee values in the failing subtest. R
 
 ## Review the fictional demo
 
-The layout test checks for horizontal overflow at 375, 768 and 1440 CSS pixels. To save the full page and comparison panel at each width, run this from `starter_app` after installing the browser dependencies.
+The layout test checks for horizontal overflow at 320, 375, 768 and 1440 CSS pixels. To save the full page and comparison panel at each width, run this from `starter_app` after installing the browser dependencies.
 
 ```bash
 FAREFORGE_DEMO_SCREENSHOTS=/tmp/fareforge-demo python -m unittest discover -s browser_tests -k demo_layouts
