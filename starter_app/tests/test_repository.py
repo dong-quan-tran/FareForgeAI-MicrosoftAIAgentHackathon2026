@@ -55,6 +55,16 @@ def relative_links(markdown):
 
 
 class RepositoryTests(unittest.TestCase):
+    def test_traveler_entry_points(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        page = (ROOT / "starter_app/web/index.html").read_text(encoding="utf-8")
+        self.assertNotRegex(page.lower(), r"student|hackathon|judge points")
+        self.assertIn("docs/PROJECT_HISTORY.md", readme)
+        for trip in ("New York", "Tokyo", "Las Vegas"):
+            self.assertIn(trip, readme)
+            self.assertIn(trip, page)
+
+
     def test_json_sources(self):
         for path in sources(".json"):
             with self.subTest(path=path.relative_to(ROOT)):

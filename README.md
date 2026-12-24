@@ -1,72 +1,56 @@
-# FareForge AI — Hackathon 03 Student Kit
+# FareForge AI
 
-FareForge won **1st place in the Travel Agent track** and **3rd place overall** at the **Microsoft AI Agent Hackathon 2026**.
+Should you pay cash or use points for your next trip? FareForge compares flights and hotel stays for your whole party, including selected bags and known fees. It shows how much cash you would still pay with an award and what the points you spend are worth to you.
 
-## Team plans
+## Try a trip offline in five minutes
 
-- [Johnny: backend and integration](JOHNNY_PLAN.md)
-- [Nguyen: frontend and live search](NGUYEN_PLAN.md)
+Start in the repository root with Python 3.10 or newer. The demo uses the standard library and fictional offers. You can run it without an account, network connection or API key.
 
-The starter app is included in this repository. Both teammates can start from their implementation tasks and skip the initial copy step in the plans.
+**macOS or Linux**
 
-A transferable, offline-first starter for a travel-price-and-rewards hackathon. Unzip, follow `00_START_HERE.md`, and modify the code as your team builds.
-
-## Folder overview
-
-| Folder / file | Purpose |
-|---|---|
-| `00_START_HERE.md` | 5-minute setup and reading order |
-| `docs/` | Student challenge, schedule, rubric, architecture, integrations, portability and QA |
-| `starter_app/server.py` | Local HTTP server; search API (`POST /api/search`) |
-| `starter_app/travel/` | Comparison logic and optional live provider adapter |
-| `starter_app/web/` | Responsive interactive HTML/CSS/JS app |
-| `starter_app/data/` | **Fictional test fixtures** — not bookable offers |
-| `starter_app/tests/` | Unit tests for pricing, validation, demo and live parsing |
-| `skills/travel-deal-auditor/` | Transferable Agent Skill with `SKILL.md` |
-| `prompts/` | Reusable prompts for AI coding assistants |
-| `evaluation/` | Judges' scorecard, price verification template and sample scenario inputs |
-| `submission_templates/` | Team delivery checklist and evidence template |
-| `scripts/` | Automated portability checks; launch helpers |
-
-## Technical choices
-- Python 3.10+ **standard library only** for the runnable starter.
-- Native HTML/CSS/JS (no CDN or package manager required).
-- Demo fixture adapter + optional authorized SerpApi lookup (`SERPAPI_KEY`).
-- Testable logic independent from the UI.
-- No actual payments, point transfers, credit card applications or stored traveler credentials.
-
-## Running the local server
-```bash
+```sh
 cd starter_app
-python server.py
-# Open http://127.0.0.1:8000
+python3 server.py
 ```
-On Windows use `py server.py` if `python` is unavailable. Change port with `PORT=8080` (or `.env`).
 
-If Windows blocks port 8000, run this from `starter_app/`:
+**Windows PowerShell**
 
 ```powershell
-$env:PORT = "8080"
-python server.py
-# Open http://127.0.0.1:8080
+cd starter_app
+py -3 server.py
 ```
+
+Open [FareForge](http://127.0.0.1:8000). If port 8000 is busy, run `PORT=8080 python3 server.py` on macOS or Linux. In PowerShell, set `$env:PORT = "8080"` before starting the server. Then open [port 8080](http://127.0.0.1:8080). Press Ctrl+C in the terminal to stop.
+
+Choose **New York** below the search form. Scroll to **Your cash-versus-points comparison** and find **Pay cash**. Select a checked bag and click **Search and compare**. The total rises by $45, from $1,003 to $1,048. Choose New York again to reset the bags.
+
+Each trip button runs a fictional demo from Dallas and keeps your rewards settings. These are the expected cash totals in USD for the entire party.
+
+| Trip | Travelers | Checked bags | Flight and hotel |
+| --- | ---: | --- | ---: |
+| New York | 1 | None | $1,003 |
+| Tokyo | 2 | One each | $2,770 |
+| Las Vegas | 2 | None | $835 |
+
+## Read the comparison
+
+The award scenario uses points for one part of the trip. Add the remaining cash to the value of the points spent to compare it with paying cash. At 1.5 cents per point, spending 20,000 points adds $300 to the economic cost. Change **Personal point valuation** and run the search again to see how your decision changes.
+
+- **Fictional demo** offers illustrate the math. You cannot book them.
+- A **live listing** may omit required fees. An unknown fee could change which option costs less.
+- An **estimated transfer** uses published ratios and estimated point values. Check current terms before moving points.
+- An **award quote** requires the program to confirm inventory, points and fees for your dates. FareForge does not fetch those quotes, transfer points or take payments.
 
 ## Optional live search
-The live adapter is **not an official Google API** and can incur API fees/quotas. Create `starter_app/.env` based on `.env.example`, insert your own authorized `SERPAPI_KEY` and select **Live** in the UI. Never share `.env`. The starter combines separate outbound and return one-way searches and retrieves hotel search listings. Those numbers are **not checkout-verified round-trip prices** and may omit taxes/fees and baggage. Read `docs/PROVIDER_INTEGRATION.md` first.
 
-## Test
-```bash
-cd starter_app
-python -m unittest discover -s tests -v
-```
-From the project root: `python scripts/portability_check.py`.
+Read the [provider guide](docs/PROVIDER_INTEGRATION.md) first. SerpApi requests can use quota and incur charges. Copy [the example](starter_app/.env.example) to `starter_app/.env`, set your authorized `SERPAPI_KEY` and restart the server. Keep that file private. Select **Live listing**, enter your trip and click **Search and compare**.
 
-## Evidence standard
-Source URL, exact itinerary/room conditions, traveler count, full fee breakdown, capture time (UTC), currency and checkout confirmation status. If unavailable, show **unknown** instead of assuming zero.
+FareForge combines two one-way flight searches and retrieves hotel listings. Verify the itinerary, room conditions, cancellation rules and total at checkout.
 
-## Sources / references
-- [Agent Skills specification](https://agentskills.io/specification)
-- [SerpApi Google Flights documentation](https://serpapi.com/google-flights-api)
-- [SerpApi Google Hotels documentation](https://serpapi.com/google-hotels-api)
+## Run the checks
 
-These external APIs change; verify current terms and schemas before the event.
+From a clean repository root without a local `.env`, run `python3 scripts/portability_check.py` or `py -3 scripts/portability_check.py` on Windows. With local configuration present, run `python3 -m unittest discover -s tests -v` from `starter_app`. See [Chromium tests](starter_app/browser_tests/README.md) for browser setup.
+
+## Project history
+
+FareForge won **1st place in the Travel Agent track** and **3rd place overall** at the Microsoft AI Agent Hackathon 2026. See the [original submission materials and team credits](docs/PROJECT_HISTORY.md), [roadmap](docs/FAREFORGE_ROADMAP.md) and [MIT license](LICENSE).

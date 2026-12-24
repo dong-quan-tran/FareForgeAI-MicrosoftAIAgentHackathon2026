@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-23 · **Stage** FF-05 in review · **Next task** Review [PR #5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/5), then FF-06
+**Last reviewed** 2026-12-23 · **Stage** v1.1 complete · **Next task** FF-06 in progress
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -14,7 +14,7 @@ Help travelers answer three questions. What will this trip cost for my entire pa
 
 The first release should earn trust on a small set of searches. A traveler should be able to reproduce the arithmetic, see which listings were considered, and distinguish an award quote from an estimate derived from a cash price. Wider coverage and conversational search come after those guarantees hold.
 
-**Next deliverable** — integrate FF-05 after review, then begin FF-06 with the traveler-facing README and product identity. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
+**Next deliverable** — begin v1.2 with the traveler-facing README and product identity. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
 
 ### Resume here at the beginning of each session
 
@@ -34,8 +34,8 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-02 | Preserve cheapest retrieved cash options | FF-00 | [PR #2](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/2) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51240551387) |
 | [x] | FF-03 | Preserve partial provider results | FF-00 | [PR #3](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/3) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51438884517) |
 | [x] | FF-04 | Consistent trip presets | FF-00 | [PR #4](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/4) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51440155816) |
-| [ ] | FF-05 | Continuous integration and browser checks | FF-00 | [PR #5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/5) in review, [all checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51457957763) |
-| [ ] | FF-06 | Standalone product identity and docs | FF-01–05 | Fresh install and reviewed screenshots |
+| [x] | FF-05 | Continuous integration and browser checks | FF-00 | [PR #5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/5) merged, [all checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51457957763) |
+| [ ] | FF-06 | Standalone product identity and docs | FF-01–05 | Guide and UI in progress, screenshots pending |
 | [ ] | FF-07 | Accessible comparisons and filters | FF-06 | Keyboard and mobile walkthrough |
 | [ ] | FF-08 | Provider contracts, budgets and cache | FF-03 | Fake-clock and request-count tests |
 | [ ] | FF-09 | Flexible dates and airports | FF-02, FF-08 | Bounded search matrix with coverage report |
@@ -343,10 +343,10 @@ The portability script runs all Python tests and rejects any local .env file in 
 | D4 | Keep current directory layout during early PRs | Rename starter_app only with an import, script, link and clean-launch migration |
 | D5 | Keep the model optional and arithmetic deterministic | Evaluate providers using the same evidence and cost tests |
 | D6 | Treat multi-airport searches, alerts and public hosting as separate cost decisions | Record scope, usage caps and provider terms before enabling them |
+| D7 | Lead with the traveler comparison and link to [project history](PROJECT_HISTORY.md) | Preserve submission paths, credits and links |
 
 **Questions for later milestones**
 
-- Before FF-06, decide whether the main audience is a traveler evaluating a product or a judge reviewing the original submission. Default to a traveler-facing opening with the hackathon preserved in project history.
 - Before FF-08, determine allowed caching, request quotas and latency goals from the selected provider and deployment budget. Measure a baseline before promising a speedup.
 - Before FF-10, choose supported wallet programs and a catalog maintenance owner. Start with existing tables and avoid claims about current ratios without verification.
 - Before FF-12, agree on model provider, budget and data sent externally. Build the test harness with a fake model first.
@@ -355,6 +355,17 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-23 · FF-06 — Traveler guide and first-run experience
+
+- Continued `feat/traveler-facing-fareforge` from [the formatting commit](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/commit/58f90190b3699c380c71f97131f9f9607fca7869) at `58f90190b3699c380c71f97131f9f9607fca7869`. Included the main roadmap update at `82931fa53f0f8ed861d4ceab593aaef6656d9a11`.
+- The traveler entry test failed on classroom copy before the edit. Updated the guide, history index, search page and server identity. Original paths and pricing logic are unchanged.
+- Local Linux launch without a key returned $1,003, $2,770 and $835 for New York, Tokyo and Las Vegas over HTTP. Adding a checked bag in New York returned $1,048. All 85 offline tests passed on the retrieved files. JavaScript syntax and whitespace checks passed.
+- Next, review CI and capture a fictional comparison for the README. Inspect 375, 768 and 1440 pixel layouts, then finish the vocabulary review across prompts, API and UI. Chromium was unavailable locally. Windows and paid providers were untested.
+
+### 2026-12-23 · v1.1 complete, FF-06 started
+
+[PR #5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/5) merged at `c17eee12e56eab16ebdd4acb47a37638bf5e3992`. The [post-merge build](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51468760159) passed. FF-01 through FF-05 are complete. This closes the roadmap milestone without publishing a release. FF-06 starts on `feat/traveler-facing-fareforge` with a separate HTML and CSS formatting commit.
 
 ### 2026-12-23 · FF-05 — In review
 

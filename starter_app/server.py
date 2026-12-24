@@ -42,7 +42,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = unquote(urlsplit(self.path).path)
         if path == "/api/health":
-            return self._json(200, {"ok": True, "app": "FareForge Student Starter", "live_configured": bool(os.environ.get("SERPAPI_KEY"))})
+            return self._json(200, {"ok": True, "app": "FareForge AI", "live_configured": bool(os.environ.get("SERPAPI_KEY"))})
         if path == "/":
             path = "/index.html"
         file_path = (WEB / path.lstrip("/")).resolve()
@@ -89,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     load_local_env()
     port = int(os.environ.get("PORT", "8000"))
-    print(f"FareForge Student Starter: http://127.0.0.1:{port}")
+    print(f"FareForge AI: http://127.0.0.1:{port}")
     print("Demo mode = FICTIONAL OFFERS. Live mode requires an authorized SerpApi key.")
     with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
         server.serve_forever()
