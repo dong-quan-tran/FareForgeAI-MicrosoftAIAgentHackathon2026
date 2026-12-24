@@ -36,6 +36,14 @@ Each trip button runs a fictional demo from Dallas and keeps your rewards settin
 | Tokyo | 2 | One each | $2,770 |
 | Las Vegas | 2 | None | $835 |
 
+## Explore the offers
+
+Choose **Filter flights** and set **Total stops** to **One stop** in the New York demo. Only one flight remains. The **Unfiltered comparison** keeps the original total so you can compare other offers against it. Follow the hidden NYC-F1 link to reset the flight filters and jump to that fare. Your hotel filters stay in place.
+
+Open **Price breakdown and source** on an offer to see what the price covers. The maximum price filter uses known costs. Choose **Complete** under **Required costs** to exclude listings with missing charges. Selecting a rewards program narrows the list to offers with a matching scenario or estimate. Verify transfer eligibility with the program.
+
+Editing trip or rewards inputs clears the comparison. Run the search again to use the new details.
+
 ## Read the comparison
 
 The award scenario uses points for one part of the trip. Add the remaining cash to the value of the points spent to compare it with paying cash. At 1.5 cents per point, spending 20,000 points adds $300 to the economic cost. Change **Personal point valuation** and run the search again to see how your decision changes.

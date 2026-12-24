@@ -21,6 +21,8 @@
   box-sizing: border-box;
 }
 body {
+  /* Use the space remaining after zoom, including for the two-column form. */
+  container: page / inline-size;
   margin: 0;
   background: var(--body);
   color: var(--ink);
@@ -37,7 +39,7 @@ a {
   color: #16302a;
   display: flex;
   justify-content: space-between;
-  padding: 9px max(20px, calc((100vw - 1160px) / 2));
+  padding: 9px max(20px, calc((100cqw - 1160px) / 2));
   font-size: 10px;
   letter-spacing: 1.8px;
   font-weight: 800;
@@ -99,7 +101,7 @@ a {
   color: #4e9469;
 }
 .hero h1 {
-  font-size: clamp(48px, 5vw, 74px);
+  font-size: clamp(48px, 5cqw, 74px);
   letter-spacing: -3.5px;
   line-height: 1.04;
   margin: 0 0 17px;
@@ -309,9 +311,19 @@ select:focus {
   border-top: 1px solid var(--border);
   margin-top: 24px;
 }
+.rewards-head summary {
+  cursor: pointer;
+  font-size: 18px;
+  font-weight: 750;
+  margin-bottom: 16px;
+}
+:is(button, summary, input, select, a):focus-visible {
+  outline: 3px solid #176958;
+  outline-offset: 3px;
+}
 .input-note {
-  font-size: 11px;
-  color: #788995;
+  font-size: 13px;
+  color: #496470;
   line-height: 1.5;
 }
 .primary {
@@ -443,6 +455,29 @@ select:focus {
 .results {
   padding-bottom: 32px;
 }
+#tripContext:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 22px;
+  border-left: 4px solid #25715a;
+  background: #e6f4ec;
+  padding: 16px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#tripRoute {
+  font-size: 18px;
+}
+#editNotice:empty {
+  margin: 0;
+}
+#editNotice {
+  font-size: 14px;
+  color: #75480d;
+}
 .status {
   color: #58717c;
   font-size: 13px;
@@ -542,7 +577,7 @@ select:focus {
   font-size: 22px;
   letter-spacing: -0.7px;
   font-weight: 850;
-  white-space: nowrap;
+  white-space: normal;
 }
 .offer .cost small {
   display: block;
@@ -641,7 +676,7 @@ footer {
   color: #91a0a6;
   font-size: 11px;
 }
-@media (max-width: 850px) {
+@container page (max-width: 850px) {
   .layout,
   .two-results,
   .notes {
@@ -670,13 +705,13 @@ footer {
     flex-wrap: wrap;
   }
 }
-@media (max-width: 570px) {
+@container page (max-width: 570px) {
   .grid2,
   .side {
     grid-template-columns: 1fr;
   }
   .hero h1 {
-    font-size: 50px;
+    font-size: clamp(40px, 13cqw, 50px);
   }
   .section-heading h2 {
     font-size: 27px;
@@ -693,6 +728,7 @@ footer {
   }
   .nav {
     height: 66px;
+    gap: 8px;
   }
   .toplink {
     font-size: 11px;
@@ -855,7 +891,7 @@ footer {
 .offer-foot {
   flex-wrap: wrap;
 }
-@media (max-width: 570px) {
+@container page (max-width: 570px) {
   .detail-list div {
     grid-template-columns: 1fr;
     gap: 0;
@@ -902,7 +938,7 @@ footer {
 .offer h4 {
   overflow-wrap: anywhere;
 }
-@media (max-width: 570px) {
+@container page (max-width: 570px) {
   .payment-comparison {
     grid-template-columns: 1fr;
   }
@@ -1045,4 +1081,100 @@ footer {
 }
 .warnings-bottom {
   margin-top: 24px;
+}
+
+@container page (max-width: 360px) {
+  .section-heading {
+    flex-wrap: wrap;
+  }
+  .logo {
+    font-size: 21px;
+  }
+  .hero-copy {
+    padding: 26px;
+  }
+  .two-results > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Comparison links, filters and itemized prices */
+#recommendations:not(:empty) {
+  margin: 16px 0 28px;
+}
+.pick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 14px;
+}
+.pick-links a,
+.filters button {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #96b7a7;
+  color: #174b3c;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.offer:focus {
+  outline: 3px solid #176958;
+  outline-offset: 3px;
+}
+.offer {
+  scroll-margin-top: 14px;
+}
+.filters,
+.evidence {
+  margin: 12px 0;
+  font-size: 13px;
+  color: #284755;
+  border-block: 1px solid var(--border);
+}
+.filters summary,
+.evidence summary {
+  cursor: pointer;
+  font-weight: 750;
+  padding: 12px 0;
+}
+.filters button {
+  margin-block: 12px;
+}
+.filters label,
+.two-results > div,
+.offer-top > div,
+.payment-comparison > div,
+.pe-head > strong {
+  min-width: 0;
+}
+.filters input,
+.filters select {
+  min-width: 0;
+  max-width: 100%;
+}
+.filters .grid2 label {
+  font-size: 13px;
+}
+.offer, .reco-box, .empty, .section-heading, .panel-title {
+  overflow-wrap: anywhere;
+}
+.result-title, .sort-toggle, .pe-head, .points-estimate li, .tags {
+  flex-wrap: wrap;
+}
+.result-title span, .empty {
+  color: #48616c;
+}
+@container page (max-width: 570px) {
+  .reco-box, .payment-comparison > div {
+    padding: 14px;
+  }
+  .payment-comparison strong {
+    font-size: 22px;
+  }
+  .pick-links a {
+    flex: 1 1 100%;
+  }
 }

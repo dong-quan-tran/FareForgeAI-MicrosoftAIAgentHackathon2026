@@ -85,7 +85,7 @@ class AwardBrowserTests(unittest.TestCase):
 
     def test_demo_layouts(self):
         page = self.open_demo(False)
-        for width in (375, 768, 1440):
+        for width in (320, 375, 768, 1440):
             with self.subTest(width=width):
                 page.set_viewport_size({"width": width, "height": 900})
                 expect(page.locator("#recommendations")).to_contain_text("$1,003.00")
@@ -97,6 +97,8 @@ class AwardBrowserTests(unittest.TestCase):
                     page.locator("#recommendations").screenshot(
                         path=folder / f"comparison-{width}.png", animations="disabled")
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                for total in page.locator(".payment-comparison strong, .offer .cost").all():
+                    self.assertTrue(total.evaluate("node => node.scrollWidth <= node.clientWidth"))
 
     def test_keyboard_search_and_points_sort(self):
         page = self.open_demo(False)
@@ -105,6 +107,12 @@ class AwardBrowserTests(unittest.TestCase):
         expect(page.locator("#checkedBag")).to_be_focused()
         page.keyboard.press("Space")
         expect(page.locator("#checkedBag")).to_be_checked()
+        page.keyboard.press("Tab")
+        rewards = page.locator(".rewards-head summary")
+        expect(rewards).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.locator("#cardName")).to_be_hidden()
+        page.keyboard.press("Space")
         page.keyboard.press("Tab")
         expect(page.locator("#cardName")).to_be_focused()
         with page.expect_response(self.origin + "/api/search") as response:
@@ -119,6 +127,41 @@ class AwardBrowserTests(unittest.TestCase):
         expect(points).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#flights article").first).to_have_attribute("data-offer-id", "NYC-F2")
         expect(points).to_be_focused()
+
+    def test_edits_clear_completed_and_pending_results(self):
+        page = self.open_demo(True)
+        context = page.locator("#tripContext")
+        for value in ("DALLAS → NYC", "2027-03-11 to 2027-03-15", "1 traveler", "carry-on"):
+            expect(context).to_contain_text(value)
+        page.locator("#pointValue").fill("2")
+        expect(page.locator("#editNotice")).to_contain_text("Search again")
+        expect(context).to_be_hidden()
+        expect(page.locator("#results article")).to_have_count(0)
+        expect(page.locator("#recommendations")).to_be_empty()
+
+        held = []
+
+        def delay(route):
+            held.append(route)
+
+        page.route("**/api/search", delay)
+        with page.expect_request(self.origin + "/api/search"):
+            page.locator('[data-case="tokyo"]').click()
+        page.locator("#destination").fill("NYC")
+        expect(page.locator("#searchButton")).to_be_enabled()
+        expect(page.locator("#results")).to_have_attribute("aria-busy", "false")
+        route, = held
+        with page.expect_event("requestfinished", predicate=lambda req: req == route.request):
+            route.fulfill(response=route.fetch())
+        page.unroute("**/api/search", delay)
+        expect(context).to_be_hidden()
+        expect(page.locator("#results article")).to_have_count(0)
+        expect(page.locator("#editNotice")).to_contain_text("Search again")
+        page.locator('[data-case="tokyo"]').click()
+        expect(context).to_contain_text("DALLAS → TOKYO")
+        expect(context).to_contain_text("2 travelers · Bag costs: carry-on + checked bag")
+        expect(page.locator("#editNotice")).to_be_empty()
+        expect(page.locator("#recommendations")).to_contain_text("$2,770.00")
 
     def test_unknown_checked_bag_keeps_hotel_and_restores_flight(self):
         for mobile in (False, True):
@@ -315,6 +358,7 @@ class AwardBrowserTests(unittest.TestCase):
         page.locator('[data-case="vegas"]').click()
         summary = page.locator("#recommendations")
         expect(summary).to_contain_text("$835.00")
+        expect(summary.get_by_role("link", name="Hotel LAS-H2 · cash and points")).to_have_count(1)
         self.assertEqual(len(held), 1)
         route, response = held[0]
         self.assertEqual(response.json()["summary"]["modeled_trip_cash_usd"], 2770)
@@ -324,3 +368,88 @@ class AwardBrowserTests(unittest.TestCase):
         expect(page.locator("#flights article").first).to_have_attribute("data-offer-id", "LAS-F1")
         expect(summary).to_contain_text("$835.00")
         expect(page.locator("#searchButton")).to_be_enabled()
+
+    def test_filters_preserve_benchmark_and_restore_only_target_list(self):
+        page = self.open_demo(True)
+        page.set_viewport_size({"width": 320, "height": 760})
+        for kind in ("flights", "hotels"):
+            page.locator(f"#{kind}Filters summary").click()
+        page.locator("#flightsStops").select_option("1")
+        page.locator("#hotelsRefund").select_option("no")
+        expect(page.locator("#flightCount")).to_contain_text("1 of 3")
+        expect(page.locator("#hotelCount")).to_contain_text("1 of 2")
+        expect(page.locator("#flights article")).to_have_attribute("data-offer-id", "NYC-F3")
+        summary = page.locator("#recommendations")
+        expect(summary).to_contain_text("Unfiltered comparison")
+        expect(summary).to_contain_text("$1,003.00")
+        restore = summary.get_by_role("link", name="Flight NYC-F1", exact=False)
+        expect(restore).to_contain_text("hidden")
+        restore.focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#flights article").first).to_be_focused()
+        expect(page.locator("#flights article")).to_have_count(3)
+        expect(page.locator("#hotels article")).to_have_count(1)
+        page.locator("#flightsMax").fill("275")
+        expect(page.locator("#flights article")).to_have_count(2)
+        page.locator('[data-list="flights"] [data-sort="points"]').click()
+        expect(page.locator("#flights article")).to_have_count(2)
+        expect(page.locator("#hotels article")).to_have_count(1)
+        page.locator("#flightsDuration").select_option("240")
+        expect(page.locator("#flights article")).to_have_count(1)
+        page.locator("#flightsProgram").select_option(label="Demo Miles")
+        expect(page.locator("#flights")).to_contain_text("No flights match")
+        page.locator("#flightsReset").click()
+        page.locator("#flightsCarry").select_option("included")
+        expect(page.locator("#flights article")).to_have_count(2)
+        page.locator("#flightsBags").select_option("included")
+        expect(page.locator("#flights article")).to_have_count(0)
+        page.locator("#hotelsProgram").select_option(label="Demo Hotel Points")
+        page.locator("#hotelsMax").fill("800")
+        expect(page.locator("#hotels article")).to_have_count(0)
+        summary.get_by_role("link", name="Hotel NYC-H2", exact=False).click()
+        expect(page.locator('[data-offer-id="NYC-H2"]')).to_be_focused()
+        expect(page.locator("#flights article")).to_have_count(0)
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
+        page.locator('[data-case="tokyo"]').click()
+        expect(summary).to_contain_text("$2,770.00")
+        expect(page.locator("#flightsBags")).to_have_value("")
+        expect(page.locator("#flightsCarry")).to_have_value("")
+        expect(page.locator("#flights article")).to_have_count(3)
+
+    def test_unknown_filters_evidence_and_zoom(self):
+        page = self.open_demo(False)
+        page.set_viewport_size({"width": 640, "height": 900})
+        page.add_style_tag(content="body { zoom: 200% }")
+
+        def incomplete(query):
+            flights, hotels = demo_offers(query)
+            flight = flights[0]
+            flight.update(carrier="LongCarrier" * 14, stops=None, duration_minutes=None,
+                          checked_bag_included=None, fees_incomplete=True)
+            hotels[0].update(refundable=None, fees_incomplete=True)
+            return [flight], [hotels[0]]
+
+        with patch("server.demo_offers", side_effect=incomplete):
+            self.search(page)
+        for kind in ("flights", "hotels"):
+            page.locator(f"#{kind}Filters summary").click()
+            for key in (["Stops", "Duration", "Bags"] if kind == "flights" else ["Refund"]):
+                page.locator(f"#{kind}{key}").select_option("unknown")
+            page.locator(f"#{kind}Fees").select_option("unknown")
+            page.locator(f"#{kind}Program").select_option("unknown")
+            offer = page.locator(f"#{kind} article")
+            expect(offer).to_have_count(1)
+            offer.locator("summary").click()
+            expect(offer.locator("details")).to_contain_text("unconfirmed mandatory charges")
+            expect(offer.locator("details")).to_contain_text("Taxes")
+            expect(offer.locator("details")).to_contain_text("Example")
+            expect(offer.locator("img")).to_have_count(0)
+            page.locator(f"#{kind}Fees").select_option("known")
+            expect(offer).to_have_count(0)
+            page.locator(f"#{kind}Fees").select_option("unknown")
+            offer.locator("summary").click()
+        expect(page.locator("#recommendations")).to_contain_text("unconfirmed mandatory charges")
+        if folder := os.environ.get("FAREFORGE_DEMO_SCREENSHOTS"):
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=Path(folder) / "zoom.png", full_page=True, animations="disabled")
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 640)
