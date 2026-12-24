@@ -73,7 +73,7 @@ class AwardBrowserTests(unittest.TestCase):
             "search" if response.url == self.origin + "/api/search" else "resource", response.status
         ))
         page.goto(self.origin)
-        expect(page.locator("#modeBanner")).to_contain_text("DEMO MODE")
+        expect(page.locator("#modeBanner")).to_contain_text("Fictional demo")
         expect(page.locator("#recommendations")).to_contain_text("$1,003.00")
         return page
 
@@ -82,6 +82,21 @@ class AwardBrowserTests(unittest.TestCase):
             page.locator("#searchButton").click()
         self.assertEqual(result.value.status, 200)
         expect(page.locator("#results")).to_have_attribute("aria-busy", "false")
+
+    def test_demo_layouts(self):
+        page = self.open_demo(False)
+        for width in (375, 768, 1440):
+            with self.subTest(width=width):
+                page.set_viewport_size({"width": width, "height": 900})
+                expect(page.locator("#recommendations")).to_contain_text("$1,003.00")
+                destination = os.environ.get("FAREFORGE_DEMO_SCREENSHOTS")
+                if destination:
+                    folder = Path(destination)
+                    folder.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=folder / f"demo-{width}.png", full_page=True, animations="disabled")
+                    page.locator("#recommendations").screenshot(
+                        path=folder / f"comparison-{width}.png", animations="disabled")
+                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
 
     def test_keyboard_search_and_points_sort(self):
         page = self.open_demo(False)
@@ -112,7 +127,7 @@ class AwardBrowserTests(unittest.TestCase):
                 summary = page.locator("#recommendations")
                 flight = page.locator('[data-offer-id="NYC-F2"]')
                 # At 90,000 points the hotel ties cash and beats the flight.
-                expect(summary).to_contain_text("hotel award: NYC-H2")
+                expect(summary).to_contain_text("Hotel award scenario · NYC-H2")
                 expect(summary).to_contain_text("Cash and points have equal modeled value")
                 expect(flight).to_contain_text("Selected bags: $0.00")
                 bag = page.locator("#checkedBag")
@@ -121,7 +136,7 @@ class AwardBrowserTests(unittest.TestCase):
                 expect(bag).to_be_checked()
                 self.search(page)
                 expect(summary).to_contain_text("$1,048.00")
-                expect(summary).to_contain_text("hotel award: NYC-H2")
+                expect(summary).to_contain_text("Hotel award scenario · NYC-H2")
                 expect(summary).to_contain_text("Excluded flight award NYC-F2")
                 expect(flight).to_contain_text("Unknown: checked bag fees")
                 expect(summary).not_to_contain_text("Points offer better modeled value by $8.00")
@@ -134,7 +149,7 @@ class AwardBrowserTests(unittest.TestCase):
                 expect(summary).to_contain_text("No eligible points scenario to compare")
                 bag.uncheck()
                 self.search(page)
-                expect(summary).to_contain_text("flight award: NYC-F2")
+                expect(summary).to_contain_text("Flight award scenario · NYC-F2")
                 expect(flight).not_to_contain_text("Excluded from comparison")
 
     def test_known_award_bag_verdicts(self):
@@ -219,6 +234,8 @@ class AwardBrowserTests(unittest.TestCase):
                     hotel = page.locator("#hotels article")
                     expect(hotel).to_contain_text("$230.00")
                     expect(hotel).to_contain_text("Retrieved")
+                    expect(hotel).to_contain_text("Live listing")
+                    expect(hotel).to_contain_text("Estimated transfer")
                     expect(hotel).to_contain_text("Transfer ratios last checked " + table()["checked_on"])
                     expect(page.locator("#recommendations")).to_contain_text("$380.00")
                     with page.expect_response(self.origin + "/api/search") as response:
@@ -277,7 +294,7 @@ class AwardBrowserTests(unittest.TestCase):
                     for hotel in data["hotels"]:
                         self.assertGreaterEqual(hotel["max_occupancy"], case["travelers"])
                     expect(page.locator("#mode")).to_have_value("demo")
-                    expect(page.locator("#modeBanner")).to_contain_text("DEMO MODE")
+                    expect(page.locator("#modeBanner")).to_contain_text("Fictional demo")
                     expect(page.locator("#recommendations")).to_contain_text(f"${total:,.2f}")
                     expect(page.locator("#flights article").first).to_have_attribute("data-offer-id", flight)
                 live.assert_not_called()

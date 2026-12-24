@@ -1,4 +1,4 @@
-/* FareForge student app. NEVER present fictional demo data as live travel offers. */
+/* FareForge AI. NEVER present fictional demo data as live travel offers. */
 const el = id => document.getElementById(id);
 const money = v => typeof v === 'number' && Number.isFinite(v)
   ? new Intl.NumberFormat('en-US', {style:'currency',currency:'USD'}).format(v) : 'Not available';
@@ -80,8 +80,8 @@ function bagStatus(included,fee,selected,incomplete){
 
 /* ---------- offer cards ---------- */
 function statusTag(offer){
-  if(isDemo(offer))return '<span class="tag fake">SYNTHETIC TEST PRICE</span>';
-  if(isLive(offer))return '<span class="tag live">UNVERIFIED LIVE LISTING</span>';
+  if(isDemo(offer))return '<span class="tag fake">Fictional demo</span>';
+  if(isLive(offer))return '<span class="tag live">Live listing · unverified</span>';
   return `<span class="tag">${safe(offer.data_status||'Source status unknown')}</span>`;
 }
 function legsHtml(offer){
@@ -109,7 +109,7 @@ function offerHtml(offer,index,isHotel,query,marks=null){
   if(isHotel){
     const nights=offer.nights?` (${offer.nights} night${offer.nights===1?'':'s'})`:'';
     const occupancy=offer.max_occupancy
-      ?`Up to ${offer.max_occupancy} guest(s)`
+      ?`Up to ${offer.max_occupancy} guest${offer.max_occupancy===1?'':'s'}`
       :`Searched for ${offer.searched_adults||query.travelers} adult(s); room capacity not confirmed`;
     const refund=offer.refundable===true?'Refundable listed':offer.refundable===false?'Nonrefundable listed':'Cancellation terms unknown';
     body=`<div class="facts"><span>${safe(offer.checkin)} → ${safe(offer.checkout)}${safe(nights)}</span>${offer.property_type?`<span>${safe(offer.property_type)}</span>`:''}</div>
@@ -122,7 +122,7 @@ function offerHtml(offer,index,isHotel,query,marks=null){
   }
   const unknownBox=missing.length?`<div class="unknown-fees"><strong>Unknown, not included:</strong> ${safe(missing.join(', '))}. This is not an all-in price.</div>`:'';
   const award=offer.points_required > 0?`<div class="award">${offer.award_affordable?'Points scenario — availability unverified':'Not enough entered points'}: <strong>${offer.points_required.toLocaleString()} points + ${offer.award_price_complete === false?'unknown cash fees':money(offer.award_fees_usd)}</strong>${isHotel?'':flightAwardFees(offer)}<br>Economic cost at your valuation: ${offer.award_price_complete === false?'Unknown':money(offer.award_economic_cost_usd)}</div>`:'';
-  const observed=isDemo(offer)?'Synthetic fixture · no live observation':`Retrieved ${utcTime(offer.observed_utc)}`;
+  const observed=isDemo(offer)?'Fictional demo · no live price':`Retrieved ${utcTime(offer.observed_utc)}`;
   const link=safeLink(offer.source_url,isHotel?'Listing link':'View search');
   const est=offer.points_estimate||null;
   const rankTags=marks
@@ -142,7 +142,7 @@ function pointsEstimateHtml(est){
   const programs=est.programs.map(p=>`<p>≈ ${fmtPts(p.program_points)} ${safe(p.name)} points${est.programs.length>1?` (${safe(p.covers.join(' + '))})`:''}${p.via_partner?' <span class="tag partner">partner booking</span>':''}: ${money(p.cash_basis_usd)} ÷ ${safe(p.cents_per_point)}¢ per point</p>`).join('');
   const cards=est.cards.map(c=>`<li><span>${safe(c.card_name)} <small>${safe(c.ratios.join(', '))}</small></span><strong>${fmtPts(c.card_points)}</strong></li>`).join('');
   const notes=est.cards.flatMap(c=>c.notes.map(n=>`<p class="pe-note">${safe(c.card_short)} → ${safe(n)}.</p>`)).join('');
-  return `<div class="points-estimate"><div class="pe-head"><strong>≈ ${fmtPts(est.lowest_card_points)} ${safe(est.lowest_cards.join(' or '))} points</strong><span class="tag est">ESTIMATE</span></div>
+  return `<div class="points-estimate"><div class="pe-head"><strong>≈ ${fmtPts(est.lowest_card_points)} ${safe(est.lowest_cards.join(' or '))} points</strong><span class="tag est">Estimated transfer</span></div>
     ${programs}<p class="pe-source">Transfer ratios last checked ${safe(est.rates_checked_on || 'on an unknown date')}. Verify current rates with your issuer.</p>
     <ul>${cards}</ul>${notes}<p class="pe-source">Values: ${safeLink(est.valuation_url,est.valuation_source)||safe(est.valuation_source)}</p></div>`;
 }
@@ -220,23 +220,23 @@ for(const button of document.querySelectorAll('[data-list] [data-sort]')){
 /* ---------- summary ---------- */
 function sourceBadge(list,mode){
   if(mode==='demo')return '<span class="source-badge demo">Fictional demo</span>';
-  return list.length?'<span class="source-badge live">Live listings · unverified</span>':'<span class="source-badge none">No live results</span>';
+  return list.length?'<span class="source-badge live">Live listing · unverified</span>':'<span class="source-badge none">No live results</span>';
 }
 function emptyHtml(kind,mode){
   return mode==='demo'
-    ?`<div class="empty">No matching ${kind}. Demo fixtures only cover the three sample trips; try a sample or switch to Live mode.</div>`
-    :`<div class="empty">No priced live ${kind} for this search. See the warnings above for the reason. Demo prices are never substituted in Live mode.</div>`;
+    ?`<div class="empty">No matching ${kind}. The fictional demo only covers the three sample trips; choose a demo trip or switch to Live listing.</div>`
+    :`<div class="empty">No priced live ${kind} for this search. See the warnings above for the reason. Fictional demo prices are never substituted.</div>`;
 }
 
 function render(data){
   const mode=data.query.mode;
   el('modeBanner').className=`mode-banner ${mode}`;
   el('modeBanner').innerHTML=mode==='demo'
-    ?'<strong>DEMO MODE</strong> · Every price below is fictional test data and cannot be booked.'
-    :'<strong>LIVE MODE</strong> · Search-listing estimates from SerpApi. Not checkout verified; fees may be missing.';
+    ?'<strong>Fictional demo</strong> · These sample offers cannot be booked.'
+    :'<strong>Live listing</strong> · SerpApi prices may omit fees. Verify at checkout.';
   el('warnings').innerHTML=(data.warnings||[]).map((w,i)=>`<div class="warn">${i===0?'<strong>Important:</strong> ':''}${safe(w)}</div>`).join('');
-  el('flightCount').innerHTML=`${data.flights.length} result(s) ${sourceBadge(data.flights,mode)}`;
-  el('hotelCount').innerHTML=`${data.hotels.length} result(s) ${sourceBadge(data.hotels,mode)}`;
+  el('flightCount').innerHTML=`${data.flights.length} result${data.flights.length===1?'':'s'} ${sourceBadge(data.flights,mode)}`;
+  el('hotelCount').innerHTML=`${data.hotels.length} result${data.hotels.length===1?'':'s'} ${sourceBadge(data.hotels,mode)}`;
   currentQuery=data.query;currentMode=mode;
   lists.flights.items=data.flights;lists.hotels.items=data.hotels;
   renderList('flights',false);renderList('hotels',false);
@@ -247,7 +247,7 @@ function render(data){
   const savings=a?Number(a.economic_savings_usd):null;
   const verdict=a?(savings>0?`Points offer better modeled value by ${money(savings)}.`:savings<0?`Cash offers better modeled value by ${money(-savings)}.`:'Cash and points have equal modeled value.'):'No eligible points scenario to compare.';
   const unavailable=!hasTrip?'A complete trip price is needed before comparing points.':'No affordable points option with complete fee information was returned.';
-  const comparison=`<div class="payment-comparison"><div><small>PAY CASH</small><strong>${hasTrip?money(summary.modeled_trip_cash_usd):hasKnown?money(summary.known_trip_cash_usd):'Not available'}</strong><p>${hasTrip?'Flight + hotel cash outlay':hasKnown?'Known estimate — required fees unknown':'Flight or hotel results missing'}</p></div><div><small>ONE AWARD + CASH · SCENARIO ONLY</small><strong>${a?money(a.trip_cash_outlay_usd):'Not available'}</strong><p>${a?`Plus ${Number(a.points).toLocaleString()} points<br>Value of points used: ${money(Number(a.points)*data.query.point_value_cents/100)}<br>Total economic cost: <b>${money(a.trip_economic_cost_usd)}</b><br>${safe(a.kind)} award: ${safe(a.offer_id)}${a.kind==='flight'?flightAwardFees(a):''}`:safe(unavailable)}</p></div></div><p><strong>${safe(verdict)}</strong></p>${a?'<p>Economic cost = cash paid + your value of points used. Availability and program eligibility are unverified.</p>':''}`;
+  const comparison=`<div class="payment-comparison"><div><small>PAY CASH</small><strong>${hasTrip?money(summary.modeled_trip_cash_usd):hasKnown?money(summary.known_trip_cash_usd):'Not available'}</strong><p>${hasTrip?'Flight + hotel cash outlay':hasKnown?'Known estimate — required fees unknown':'Flight or hotel results missing'}</p></div><div><small>ONE AWARD + CASH · SCENARIO ONLY</small><strong>${a?money(a.trip_cash_outlay_usd):'Not available'}</strong><p>${a?`Plus ${Number(a.points).toLocaleString()} points<br>Value of points used: ${money(Number(a.points)*data.query.point_value_cents/100)}<br>Total economic cost: <b>${money(a.trip_economic_cost_usd)}</b><br>${a.kind==='flight'?'Flight':'Hotel'} award scenario · ${safe(a.offer_id)}${a.kind==='flight'?flightAwardFees(a):''}`:safe(unavailable)}</p></div></div><p><strong>${safe(verdict)}</strong></p>${a?'<p>Economic cost = cash paid + the value you assign to points spent. Ask the program for an award quote before transferring points.</p>':''}`;
   el('recommendations').innerHTML=`<div class="reco-box"><h3>Your cash-versus-points comparison</h3>${comparison}${summary.recommendations.map(s=>`<p>${safe(s)}</p>`).join('') || '<p>No recommendation available. Try another search.</p>'}<p><strong>Before booking:</strong> Verify exact flights, room conditions, required fees, and award availability with the provider.</p></div>`;
 }
 function clearResults(){
@@ -274,7 +274,7 @@ async function doSearch(){
     if(!response.ok)throw new Error(payload.error||'Search failed');
     render(payload);
     const label=payload.partial_results?'Partial results':'Search complete';
-    el('status').textContent=`${label} • ${payload.query.mode==='demo'?'fictional data':'preliminary live listing estimates'} • prices in USD`;
+    el('status').textContent=`${label} • ${payload.query.mode==='demo'?'Fictional demo':'Live listing · unverified'} • prices in USD`;
   }catch(error){
     if(version!==searchVersion)return;
     el('status').textContent='Error: '+error.message;

@@ -53,3 +53,45 @@ jobs:
           path: ${{ runner.temp }}/fareforge-events.jsonl
           retention-days: 3
           if-no-files-found: ignore
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify the Windows quick start without a key
+        shell: pwsh
+        working-directory: starter_app
+        run: |
+          py -3 --version
+          foreach ($port in 8000, 8080) {
+            if ($port -eq 8080) { $env:PORT = "8080" }
+            $server = Start-Process py -ArgumentList '-3','server.py' -PassThru -NoNewWindow
+            try {
+              $base = "http://127.0.0.1:$port"
+              $ready = $false
+              for ($i = 0; $i -lt 30; $i++) {
+                if ($server.HasExited) { throw "Server exited early" }
+                try {
+                  $health = Invoke-RestMethod "$base/api/health" -TimeoutSec 2
+                  $ready = $health.ok -and !$health.live_configured
+                  if ($ready) { break }
+                } catch { Start-Sleep -Milliseconds 300 }
+              }
+              if (!$ready) { throw "Offline startup failed on $port" }
+              if ((Invoke-WebRequest $base).Content -notmatch 'FareForge AI') { throw "Missing search page" }
+              $cases = (Get-Content ../evaluation/test_scenarios.json -Raw | ConvertFrom-Json).cases
+              $totals = @{ NYC = 1003; TOKYO = 2770; LAS_VEGAS = 835 }
+              foreach ($trip in $cases[0..2]) {
+                $body = $trip | Select-Object origin,destination,depart_date,return_date,travelers,carry_on,checked_bag
+                $body | Add-Member -NotePropertyName mode -NotePropertyValue demo
+                $result = Invoke-RestMethod "$base/api/search" -Method Post -ContentType 'application/json' -Body ($body | ConvertTo-Json)
+                if ($result.summary.modeled_trip_cash_usd -ne $totals[$trip.id]) { throw "Unexpected total for $($trip.id)" }
+                Write-Host "Port $port $($trip.id) $($result.summary.modeled_trip_cash_usd)"
+              }
+            } finally {
+              if (!$server.HasExited) { taskkill /PID $server.Id /T /F }
+            }
+          }

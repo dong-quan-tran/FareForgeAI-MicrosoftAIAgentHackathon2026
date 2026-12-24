@@ -249,12 +249,13 @@ def compare(query: dict[str, Any], flight_raw: list[dict], hotel_raw: list[dict]
     recommendations = []
     if lowest_flight:
         label = "Lowest modeled flight cost" if lowest_flight["price_complete"] else "Lowest known flight estimate"
-        detail = "including modeled selected bag fees" if lowest_flight["price_complete"] else "required fees remain unknown"
-        recommendations.append(f"{label}: ${lowest_flight['total_cash_usd']:,.2f} for {query['travelers']} traveler(s); {detail}.")
+        detail = "including selected baggage" if lowest_flight["price_complete"] else "required fees remain unknown"
+        party = "1 traveler" if query["travelers"] == 1 else f"{query['travelers']} travelers"
+        recommendations.append(f"{label}: ${lowest_flight['total_cash_usd']:,.2f} for {party}, {detail}.")
     if lowest_hotel:
         label = "Lowest modeled hotel cost" if lowest_hotel["price_complete"] else "Lowest known hotel estimate"
-        detail = "including modeled mandatory fees" if lowest_hotel["price_complete"] else "required fees remain unknown"
-        recommendations.append(f"{label}: ${lowest_hotel['total_cash_usd']:,.2f} for the full stay; {detail}.")
+        detail = "including mandatory fees" if lowest_hotel["price_complete"] else "required fees remain unknown"
+        recommendations.append(f"{label}: ${lowest_hotel['total_cash_usd']:,.2f} for the full stay, {detail}.")
     for flight in flights:
         missing = flight["award_unknown_fee_categories"]
         if missing and flight["award_affordable"]:
@@ -273,9 +274,9 @@ def compare(query: dict[str, Any], flight_raw: list[dict], hotel_raw: list[dict]
     if best_award:
         all_warnings.append("Only one redemption is modeled. The entered balance is a scenario, not a verified program balance or proof of transfer eligibility. Fare and room conditions may differ.")
     if query["mode"] == "demo":
-        all_warnings.insert(0, "DEMO MODE: all fares, hotels, carriers, points and rewards examples are fictional and cannot be booked.")
+        all_warnings.insert(0, "Fictional demo. These prices and points examples cannot be booked.")
     else:
-        all_warnings.insert(0, "LIVE SEARCH RESULTS are preliminary. Taxes, bag fees, room inclusions, fare rules, booking links, and checkout availability require independent verification.")
+        all_warnings.insert(0, "Live listing prices are preliminary. An estimated transfer is not an award quote. Taxes, bag fees, room inclusions, fare rules, booking links, and checkout availability require independent verification.")
     return {"query": query, "flights": flights, "hotels": hotels,
             "summary": {"flight_offer_id": lowest_flight["id"] if lowest_flight else None,
                         "hotel_offer_id": lowest_hotel["id"] if lowest_hotel else None,
