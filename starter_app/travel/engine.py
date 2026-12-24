@@ -273,9 +273,9 @@ def compare(query: dict[str, Any], flight_raw: list[dict], hotel_raw: list[dict]
     if best_award:
         all_warnings.append("Only one redemption is modeled. The entered balance is a scenario, not a verified program balance or proof of transfer eligibility. Fare and room conditions may differ.")
     if query["mode"] == "demo":
-        all_warnings.insert(0, "DEMO MODE: all fares, hotels, carriers, points and rewards examples are fictional and cannot be booked.")
+        all_warnings.insert(0, "Fictional demo. These prices and points examples cannot be booked.")
     else:
-        all_warnings.insert(0, "LIVE SEARCH RESULTS are preliminary. Taxes, bag fees, room inclusions, fare rules, booking links, and checkout availability require independent verification.")
+        all_warnings.insert(0, "Live listing prices are preliminary. An estimated transfer is not an award quote. Taxes, bag fees, room inclusions, fare rules, booking links, and checkout availability require independent verification.")
     return {"query": query, "flights": flights, "hotels": hotels,
             "summary": {"flight_offer_id": lowest_flight["id"] if lowest_flight else None,
                         "hotel_offer_id": lowest_hotel["id"] if lowest_hotel else None,
