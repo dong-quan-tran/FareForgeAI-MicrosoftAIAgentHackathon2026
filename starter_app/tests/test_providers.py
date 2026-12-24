@@ -65,6 +65,19 @@ class ProvidersTests(unittest.TestCase):
         with patch("travel.providers._request", side_effect=fake_provider(**defaults)):
             return live_offers(live_query(travelers))
 
+    def test_budget_refuses_a_fifth_attempt_before_transport(self):
+        budget = providers.SearchBudget()
+        with patch("travel.providers._request", side_effect=[TimeoutError(), {}, {}, {}]) as request:
+            with self.assertRaises(providers.ProviderError):
+                budget.fetch({"engine": "google_flights"}, "fake")
+            for _ in range(3):
+                budget.fetch({"engine": "google_hotels"}, "fake")
+            with self.assertRaises(providers.ProviderError) as error:
+                budget.fetch({"engine": "google_hotels"}, "fake")
+            self.assertEqual(error.exception.code, "request_limit")
+            self.assertEqual(request.call_count, 4)
+            self.assertEqual(budget.request_count, 4)
+
     def test_parse_flight_result(self):
         result = _flight_leg_fares({"best_flights": [{"price": 200, "flights": []}, {"price": 0}],
                                     "other_flights": [{"price": 250} ,{"price": "N/A"}]})

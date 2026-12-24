@@ -5,10 +5,11 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from time import monotonic
 from urllib.parse import unquote, urlsplit
 
 from travel.engine import compare, demo_offers, validate
-from travel.providers import ProviderError, live_offers
+from travel.providers import ProviderError, SearchBudget, live_offers
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -70,15 +71,27 @@ class Handler(BaseHTTPRequestHandler):
                 flights, hotels = demo_offers(query)
                 warnings = []
             else:
-                flights, hotels, warnings = live_offers(query, warning_details=details)
+                budget = SearchBudget()
+                start = monotonic()
+                try:
+                    flights, hotels, warnings = live_offers(query, warning_details=details, budget=budget)
+                except ProviderError as exc:
+                    return self._json(502, {
+                        "error": str(exc), "code": exc.code, "warning_details": details,
+                        "provider_search": budget.report("failed", monotonic() - start),
+                    })
+                elapsed = monotonic() - start
             result = compare(query, flights, hotels, warnings)
             result["warning_details"] = details
             result["partial_results"] = any(
                 d["code"] not in {"empty_results", "missing_leg", "unpriced_listing"} for d in details
             )
+            if query["mode"] == "live":
+                status = "complete" if flights or hotels else "empty"
+                if result["partial_results"]:
+                    status = "partial"
+                result["provider_search"] = budget.report(status, elapsed)
             return self._json(200, result)
-        except ProviderError as exc:
-            return self._json(502, {"error": str(exc), "code": exc.code, "warning_details": details})
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             return self._json(400, {"error": str(exc)[:400]})
         except Exception as exc:

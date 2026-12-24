@@ -63,6 +63,38 @@ def _fetch(params: dict, key: str) -> dict:
     return payload
 
 
+class SearchBudget:
+    """One live search, shared by both flight legs and every hotel page."""
+
+    limit = 4
+
+    def __init__(self):
+        self.flight_requests = 0
+        self.hotel_requests = 0
+
+    @property
+    def request_count(self) -> int:
+        return self.flight_requests + self.hotel_requests
+
+    def fetch(self, params: dict, key: str) -> dict:
+        if self.request_count >= self.limit:
+            raise ProviderError("request_limit", "The search reached its provider request limit.")
+        # Charge an attempt before transport so rejected and timed-out calls count.
+        if params["engine"] == "google_flights":
+            self.flight_requests += 1
+        else:
+            self.hotel_requests += 1
+        return _fetch(params, key)
+
+    def report(self, status: str, elapsed_seconds: float) -> dict:
+        return {
+            "provider": "SerpApi", "status": status,
+            "request_count": self.request_count, "request_limit": self.limit,
+            "flight_requests": self.flight_requests, "hotel_requests": self.hotel_requests,
+            "elapsed_ms": round(elapsed_seconds * 1000),
+        }
+
+
 def _notice(details: list[dict], component: str, code: str, message: str, **extra) -> str:
     details.append({"component": component, "code": code, "message": message, **extra})
     return message
@@ -262,13 +294,13 @@ def _candidate_pairs(outbound: list[_Leg], inbound: list[_Leg]):
             yield out.item, back.item
 
 
-def _live_flights(query: dict, key: str, details: list[dict]) -> tuple[list[dict], list[str]]:
+def _live_flights(query: dict, key: str, details: list[dict], budget: SearchBudget) -> tuple[list[dict], list[str]]:
     origin = _primary_airport(query["origin"])
     destination = _primary_airport(query["destination"])
     common = {"engine": "google_flights", "type": 2, "currency": "USD", "gl": "us", "hl": "en", "adults": 1}
-    outbound = _fetch({**common, "departure_id": origin, "arrival_id": destination,
+    outbound = budget.fetch({**common, "departure_id": origin, "arrival_id": destination,
                          "outbound_date": query["depart_date"]}, key)
-    inbound = _fetch({**common, "departure_id": destination, "arrival_id": origin,
+    inbound = budget.fetch({**common, "departure_id": destination, "arrival_id": origin,
                         "outbound_date": query["return_date"]}, key)
     observed = _now_utc()
     out_url, back_url = _search_url(outbound, "google_flights_url"), _search_url(inbound, "google_flights_url")
@@ -303,7 +335,7 @@ def _shortlist_note(kind: str, shown: int, total: int, compatible: int, how: str
     return note
 
 
-def _live_hotels(query: dict, key: str, details: list[dict]) -> tuple[list[dict], list[str]]:
+def _live_hotels(query: dict, key: str, details: list[dict], budget: SearchBudget) -> tuple[list[dict], list[str]]:
     city = hotel_city(query["destination"])
     hotel_query = HOTEL_SEARCH_NAMES.get(city, query["destination"] + " hotels")
     params = {"engine": "google_hotels", "q": hotel_query, "gl": "us", "hl": "en",
@@ -314,7 +346,7 @@ def _live_hotels(query: dict, key: str, details: list[dict]) -> tuple[list[dict]
     seen = set()
     qualifying = 0
     notes = []
-    response = _fetch(params, key)
+    response = budget.fetch(params, key)
     for page in range(2):  # at most one extra page (one more API credit) to find enough card-compatible hotels
         observed = _now_utc()
         records = response.get("properties", [])
@@ -347,7 +379,7 @@ def _live_hotels(query: dict, key: str, details: list[dict]) -> tuple[list[dict]
         if not token:
             break
         try:
-            response = _fetch({**params, "next_page_token": token}, key)
+            response = budget.fetch({**params, "next_page_token": token}, key)
         except ProviderError as exc:
             notes.append(_notice(details, "hotels", "partial_page",
                                  f"Only the first page of hotels was retrieved. {exc} More prices may be available.",
@@ -371,17 +403,20 @@ def _live_hotels(query: dict, key: str, details: list[dict]) -> tuple[list[dict]
     return hotels, notes
 
 
-def live_offers(query: dict, *, warning_details: list[dict] | None = None) -> tuple[list[dict], list[dict], list[str]]:
+def live_offers(query: dict, *, budget: SearchBudget | None = None,
+                warning_details: list[dict] | None = None) -> tuple[list[dict], list[dict], list[str]]:
     key = os.environ.get("SERPAPI_KEY", "").strip()
     if not key:
         raise ValueError("Live mode requires SERPAPI_KEY. Copy .env.example to .env and provide your own key, or use Demo mode.")
+    if budget is None:
+        budget = SearchBudget()
     details = warning_details if warning_details is not None else []
     notes: list[str] = []
     errors = []
 
     def search(component, fetch):
         try:
-            offers, messages = fetch(query, key, details)
+            offers, messages = fetch(query, key, details, budget)
             notes.extend(messages)
             return offers
         except ProviderError as exc:

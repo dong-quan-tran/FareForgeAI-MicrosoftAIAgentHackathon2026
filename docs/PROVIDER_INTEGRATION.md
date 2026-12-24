@@ -11,6 +11,26 @@ Then run `python server.py` and select **Live** in the browser. A normal search 
 
 **Important:** Combining two one-way search prices is **not** the same as verifying an actual round-trip fare. This adapter does not retrieve carrier-specific checkout offers, bag fees, real hotel mandatory-fee details, or reward award inventory. The returned combination is a teaching scaffold, **not a production-quality bargain finder**.
 
+## Per-search provider budget
+
+A live search shares a four-attempt limit across both flight legs and hotel pages. FareForge counts each adapter request before sending it, including failed attempts. The limit is local to one search. It does not track account quota, billing or other simultaneous searches.
+
+For live searches, `POST /api/search` returns a `provider_search` object on HTTP 200 and on a provider outage (502). It contains `provider`, `request_limit`, `request_count`, `flight_requests`, `hotel_requests`, `elapsed_ms` and `status`. Elapsed time covers the provider lookup and listing normalization, excluding the subsequent trip comparison. It does not measure the age of a quote. Demo and invalid requests omit this object.
+
+### Offline baseline
+
+Run `python -m unittest discover -s tests -k provider_search_baseline -v` from `starter_app`. Each mock response advances a fake clock by 125 ms. The times below are synthetic, with no network activity.
+
+| Scenario | Flight calls | Hotel calls | Elapsed | Status |
+| --- | ---: | ---: | ---: | --- |
+| Ordinary search | 2 | 1 | 375 ms | complete |
+| Second hotel page | 2 | 2 | 500 ms | complete |
+| Second page timeout | 2 | 2 | 500 ms | partial |
+| Successful empty responses | 2 | 1 | 375 ms | empty |
+| First flight leg and first hotel page fail | 1 | 1 | 250 ms | failed |
+
+One of five deliberately constructed cases returned partial results. This measures fixture coverage only. A successful lookup can still lack a flight or hotel. Check the individual lists and warnings for missing inventory and `summary.price_complete` for missing charges.
+
 ## Partial results and freshness
 
 The search endpoint retains the existing text warnings. Each entry in `warning_details` includes `component`, `code` and a safe display `message`. A `partial_page` entry also includes the underlying `cause`, such as `provider_timeout`.
