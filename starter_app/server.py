@@ -5,11 +5,11 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from time import monotonic
 from urllib.parse import unquote, urlsplit
 
 from travel.engine import compare, demo_offers, validate
-from travel.providers import ProviderError, SearchBudget, live_offers
+from travel.providers import ProviderError
+from travel.search import LiveSearch, partial
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -25,11 +25,13 @@ def load_local_env() -> None:
             continue
         key, value = line.split("=", 1)
         key = key.strip()
-        if key in {"SERPAPI_KEY", "PORT"} and key not in os.environ:
+        if key in {"SERPAPI_KEY", "PORT", "FAREFORGE_CACHE_SECONDS", "FAREFORGE_WORKERS", "FAREFORGE_DEADLINE"} and key not in os.environ:
             os.environ[key] = value.strip().strip("\"'")
 
 
 class Handler(BaseHTTPRequestHandler):
+    searches = LiveSearch()
+
     def _json(self, status: int, payload: dict) -> None:
         content = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -67,31 +69,29 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid request size")
             supplied = json.loads(self.rfile.read(length).decode("utf-8"))
             query = validate(supplied)
+            refresh = supplied.get("refresh", False)
+            if not isinstance(refresh, bool) or (refresh and query["mode"] != "live"):
+                raise ValueError("Refresh requires a live search and a boolean flag.")
             if query["mode"] == "demo":
                 flights, hotels = demo_offers(query)
                 warnings = []
             else:
-                budget = SearchBudget()
-                start = monotonic()
-                try:
-                    flights, hotels, warnings = live_offers(query, warning_details=details, budget=budget)
-                except ProviderError as exc:
+                listings = self.searches.search(query, refresh=refresh)
+                details = listings.details
+                if listings.error:
                     return self._json(502, {
-                        "error": str(exc), "code": exc.code, "warning_details": details,
-                        "provider_search": budget.report("failed", monotonic() - start),
+                        "error": listings.error, "code": "upstream_failure", "warning_details": details,
+                        "provider_search": listings.report,
                     })
-                elapsed = monotonic() - start
+                flights, hotels, warnings = listings.flights, listings.hotels, listings.warnings
             result = compare(query, flights, hotels, warnings)
             result["warning_details"] = details
-            result["partial_results"] = any(
-                d["code"] not in {"empty_results", "missing_leg", "unpriced_listing"} for d in details
-            )
+            result["partial_results"] = partial(details)
             if query["mode"] == "live":
-                status = "complete" if flights or hotels else "empty"
-                if result["partial_results"]:
-                    status = "partial"
-                result["provider_search"] = budget.report(status, elapsed)
+                result["provider_search"] = listings.report
             return self._json(200, result)
+        except ProviderError as exc:
+            return self._json(502, {"error": str(exc), "code": exc.code, "warning_details": []})
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             return self._json(400, {"error": str(exc)[:400]})
         except Exception as exc:
@@ -102,10 +102,16 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     load_local_env()
     port = int(os.environ.get("PORT", "8000"))
+    Handler.searches = LiveSearch(ttl=int(os.getenv("FAREFORGE_CACHE_SECONDS", "0")),
+                                  workers=int(os.getenv("FAREFORGE_WORKERS", "3")),
+                                  deadline=float(os.getenv("FAREFORGE_DEADLINE", "20")))
     print(f"FareForge AI: http://127.0.0.1:{port}")
     print("Fictional demo available offline. Live listings require an authorized SerpApi key.")
     with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
-        server.serve_forever()
+        try:
+            server.serve_forever()
+        finally:
+            Handler.searches.close()
 
 
 if __name__ == "__main__":

@@ -28,7 +28,14 @@ for(const button of document.querySelectorAll('[data-case]')){
     doSearch();
   });
 }
-el('tripForm').addEventListener('submit',event=>{event.preventDefault();doSearch();});
+el('tripForm').addEventListener('submit',event=>{
+  event.preventDefault();
+  doSearch(event.submitter===el('refreshPrices'));
+});
+function refreshControls(){
+  el('refreshControls').hidden=el('mode').value!=='live';
+}
+el('mode').addEventListener('change',refreshControls);
 
 /* ---------- formatting helpers (all output passes through safe()) ---------- */
 // Only provider-supplied http(s) links are rendered; anything else is dropped.
@@ -98,6 +105,35 @@ function flightAwardFees(offer){
     +(missing.length?`<br>Excluded from comparison. Unknown: ${safe(missing.join(', '))}.`:'');
 }
 
+// Retrieval and upstream processing are evidence about the listing, not a quote.
+function ageLabel(value){
+  const seconds=Math.floor((Date.now()-Date.parse(value))/1000);
+  if(!Number.isFinite(seconds) || seconds<0)return 'Age unknown';
+  if(seconds<60)return 'Under a minute old';
+  return (seconds>=300?'Stale · ':'')+Math.floor(seconds/60)+' min old';
+}
+function listingAge(offer){
+  const times=[offer,...(offer.legs||[])].flatMap(item=>[item.observed_utc,item.provider_processed_utc]);
+  const oldest=times.filter(Boolean).sort()[0]||'';
+  return `<span data-observed="${safe(oldest)}">${ageLabel(oldest)}</span>`;
+}
+setInterval(()=>{
+  for(const label of document.querySelectorAll('[data-observed]')){
+    label.textContent=ageLabel(label.dataset.observed);
+  }
+},30000);
+
+function providerInfo(info){
+  if(!info)return;
+  const source={hit:'Local cache',shared:'Shared search',refresh:'Refresh requested',miss:'Provider lookup'};
+  const scope=info.scope;
+  el('providerInfo').textContent=[
+    source[info.cache],info.provider+' · '+info.request_count+' of '+info.request_limit+' requests',
+    scope.origin+' ↔ '+scope.destination,scope.hotel_query,
+    'Provider results may be cached. Quote time unknown.'
+  ].join(' · ');
+}
+
 function evidenceHtml(offer,isHotel,query,missing,observed,link){
   const price=value=>Number.isFinite(value)?money(value):'Unknown';
   const fees=isHotel?offer.mandatory_fees_usd:offer.mandatory_per_traveler_usd;
@@ -118,6 +154,13 @@ function evidenceHtml(offer,isHotel,query,missing,observed,link){
   if(isHotel){
     rows.push(['Room',offer.room_type||'Unknown'],
               ['Cancellation',offer.refundable==null?'Unknown':offer.refundable?'Refundable listed':'Nonrefundable listed']);
+  }
+  if(isLive(offer)){
+    rows.push(['Provider processed',utcTime(offer.provider_processed_utc)],['Quote time',utcTime(offer.quote_utc)]);
+    for(const leg of offer.legs||[]){
+      const name=leg.direction==='return'?'Return':'Outbound';
+      rows.push([name+' retrieved',utcTime(leg.observed_utc)],[name+' processed',utcTime(leg.provider_processed_utc)]);
+    }
   }
   if(!isHotel){
     for(const [key,label] of [['carry_on','Carry-on'],['checked_bag','Checked bag']]){
@@ -167,7 +210,7 @@ function offerHtml(offer,index,isHotel,query,marks=null){
     <div class="tags">${statusTag(offer)}${rankTags}${programTag}<span class="tag">${safe(offer.id)}</span></div>
     ${body}${unknownBox}${award}${est?pointsEstimateHtml(est):''}
     ${evidenceHtml(offer,isHotel,query,missing,observed,link)}
-    <div class="offer-foot"><span>${safe(observed)}</span><span>${offer.checkout_verified?'Checkout verified':'Not checkout verified'}</span></div></article>`;
+    <div class="offer-foot"><span>${safe(observed)}${isLive(offer)?' · '+listingAge(offer):''}</span><span>${offer.checkout_verified?'Checkout verified':'Not checkout verified'}</span></div></article>`;
 }
 
 const fmtPts=n=>typeof n==='number'?n.toLocaleString('en-US'):'—';
@@ -425,6 +468,7 @@ function render(data){
 }
 function clearResults(){
   el('tripContext').hidden=true;
+  el('providerInfo').textContent='';
   for(const kind of Object.keys(lists))el(kind+'Filters').hidden=true;
   el('warnings').textContent='';
   el('modeBanner').className='mode-banner';el('modeBanner').innerHTML='';
@@ -440,10 +484,15 @@ el('tripForm').addEventListener('input',()=>{
   el('status').textContent='';
   el('results').setAttribute('aria-busy','false');
   el('searchButton').disabled=false;
+  el('refreshPrices').disabled=false;
   el('editNotice').textContent='Search details changed. Search again to update the comparison.';
 });
 
-async function doSearch(){
+async function doSearch(refresh=false){
+  refreshControls();
+  const request=getRequest();
+  if(refresh && request.mode==='live')request.refresh=true;
+  el('refreshPrices').disabled=true;
   el('editNotice').textContent='';
   const version=++searchVersion;
   const button=el('searchButton');button.disabled=true;
@@ -451,9 +500,10 @@ async function doSearch(){
   clearResults();
   el('status').textContent='Searching and comparing. Live API calls may take longer…';
   try{
-    const response=await fetch('/api/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(getRequest())});
+    const response=await fetch('/api/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
     const payload=await response.json();
     if(version!==searchVersion)return;
+    providerInfo(payload.provider_search);
     if(response.status===502){
       el('status').textContent=payload.error||'Live search unavailable.';
       el('warnings').innerHTML='<div class="warn">Live results are unavailable. Try again later. No demo prices were substituted.</div>';
@@ -468,6 +518,6 @@ async function doSearch(){
     el('status').textContent='Error: '+error.message;
     clearResults();
     el('warnings').innerHTML='<div class="warn">Check your inputs or live API configuration. See README.md.</div>';
-  }finally{if(version===searchVersion){button.disabled=false;el('results').setAttribute('aria-busy','false');}}
+  }finally{if(version===searchVersion){button.disabled=false;el('refreshPrices').disabled=false;el('results').setAttribute('aria-busy','false');}}
 }
 doSearch();

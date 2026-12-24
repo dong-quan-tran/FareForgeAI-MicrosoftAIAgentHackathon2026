@@ -42,7 +42,7 @@ def live_query(travelers=1):
 
 
 def fake_provider(flights=None, hotels=None, flight_error=None, hotel_error=None):
-    def respond(params, key):
+    def respond(params, key, **kwargs):
         if params["engine"] == "google_flights":
             if flight_error:
                 raise ValueError(flight_error)
@@ -181,7 +181,7 @@ class ProvidersTests(unittest.TestCase):
         page2 = {"properties": [{"name": f"Westin Test {i}", "total_rate": {"extracted_lowest": 900 + i}} for i in range(6)],
                  "serpapi_pagination": {"next_page_token": "tok2"}}
         calls = []
-        def respond(params, key):
+        def respond(params, key, **kwargs):
             if params["engine"] == "google_flights":
                 return {"DFW": FLIGHT_OUT, "JFK": FLIGHT_BACK}[params["departure_id"]]
             calls.append(params.get("next_page_token"))
@@ -337,7 +337,7 @@ class ProvidersTests(unittest.TestCase):
         token = {"next_page_token": "same"}
         pages = [{"properties": [prop], "serpapi_pagination": token} for prop in HOTELS["properties"][:2]]
         with patch("travel.providers._request", side_effect=[FLIGHT_OUT, FLIGHT_BACK, *pages]) as req, \
-                patch("travel.providers._now_utc", side_effect=["flight", "first", "second"]):
+                patch("travel.providers._now_utc", side_effect=["early", "flight", "first", "second"]):
             flights, hotels, _ = live_offers(live_query())
         self.assertEqual(req.call_count, 4)
         self.assertEqual(flights[0]["observed_utc"], "flight")
