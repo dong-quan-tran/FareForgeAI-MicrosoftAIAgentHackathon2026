@@ -12,7 +12,14 @@ required = [
     "starter_app/travel/engine.py", "starter_app/travel/providers.py",
     "starter_app/data/sample_offers.json", "starter_app/web/index.html", "starter_app/web/app.js",
     "skills/travel-deal-auditor/SKILL.md", "evaluation/test_scenarios.json",
-    "submission_templates/TEAM_SUBMISSION.md"
+    "submission_templates/TEAM_SUBMISSION.md",
+    "starter_app/web/app.js", "starter_app/web/styles.css",
+    "starter_app/data/airline_points.json", "starter_app/data/hotel_points.json",
+    "starter_app/tests/test_repository.py", "starter_app/tests/test_engine.py",
+    "starter_app/tests/test_providers.py", "starter_app/tests/test_hotel_points.py",
+    "starter_app/tests/test_server.py", "starter_app/browser_tests/test_awards.py",
+    "starter_app/browser_tests/requirements.txt", "starter_app/browser_tests/requirements-ci.lock",
+    "skills/travel-deal-auditor/references/offer_schema.json", "docs/FAREFORGE_ROADMAP.md",
 ]
 missing = [name for name in required if not (root / name).is_file()]
 if missing:
