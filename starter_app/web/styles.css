@@ -21,6 +21,8 @@
   box-sizing: border-box;
 }
 body {
+  /* Use the space remaining after zoom, including for the two-column form. */
+  container: page / inline-size;
   margin: 0;
   background: var(--body);
   color: var(--ink);
@@ -37,7 +39,7 @@ a {
   color: #16302a;
   display: flex;
   justify-content: space-between;
-  padding: 9px max(20px, calc((100vw - 1160px) / 2));
+  padding: 9px max(20px, calc((100cqw - 1160px) / 2));
   font-size: 10px;
   letter-spacing: 1.8px;
   font-weight: 800;
@@ -99,7 +101,7 @@ a {
   color: #4e9469;
 }
 .hero h1 {
-  font-size: clamp(48px, 5vw, 74px);
+  font-size: clamp(48px, 5cqw, 74px);
   letter-spacing: -3.5px;
   line-height: 1.04;
   margin: 0 0 17px;
@@ -575,7 +577,7 @@ select:focus {
   font-size: 22px;
   letter-spacing: -0.7px;
   font-weight: 850;
-  white-space: nowrap;
+  white-space: normal;
 }
 .offer .cost small {
   display: block;
@@ -674,7 +676,7 @@ footer {
   color: #91a0a6;
   font-size: 11px;
 }
-@media (max-width: 850px) {
+@container page (max-width: 850px) {
   .layout,
   .two-results,
   .notes {
@@ -703,13 +705,13 @@ footer {
     flex-wrap: wrap;
   }
 }
-@media (max-width: 570px) {
+@container page (max-width: 570px) {
   .grid2,
   .side {
     grid-template-columns: 1fr;
   }
   .hero h1 {
-    font-size: clamp(40px, 13vw, 50px);
+    font-size: clamp(40px, 13cqw, 50px);
   }
   .section-heading h2 {
     font-size: 27px;
@@ -889,7 +891,7 @@ footer {
 .offer-foot {
   flex-wrap: wrap;
 }
-@media (max-width: 570px) {
+@container page (max-width: 570px) {
   .detail-list div {
     grid-template-columns: 1fr;
     gap: 0;
@@ -936,7 +938,7 @@ footer {
 .offer h4 {
   overflow-wrap: anywhere;
 }
-@media (max-width: 570px) {
+@container page (max-width: 570px) {
   .payment-comparison {
     grid-template-columns: 1fr;
   }
@@ -1081,7 +1083,7 @@ footer {
   margin-top: 24px;
 }
 
-@media (max-width: 360px) {
+@container page (max-width: 360px) {
   .section-heading {
     flex-wrap: wrap;
   }
@@ -1156,11 +1158,8 @@ footer {
 .filters .grid2 label {
   font-size: 13px;
 }
-.offer, .reco-box, .empty {
+.offer, .reco-box, .empty, .section-heading, .panel-title {
   overflow-wrap: anywhere;
-}
-.offer .cost {
-  white-space: normal;
 }
 .result-title, .sort-toggle, .pe-head, .points-estimate li, .tags {
   flex-wrap: wrap;
@@ -1168,7 +1167,7 @@ footer {
 .result-title span, .empty {
   color: #48616c;
 }
-@media (max-width: 570px) {
+@container page (max-width: 570px) {
   .reco-box, .payment-comparison > div {
     padding: 14px;
   }

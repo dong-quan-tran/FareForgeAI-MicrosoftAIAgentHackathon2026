@@ -97,6 +97,8 @@ class AwardBrowserTests(unittest.TestCase):
                     page.locator("#recommendations").screenshot(
                         path=folder / f"comparison-{width}.png", animations="disabled")
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                for total in page.locator(".payment-comparison strong, .offer .cost").all():
+                    self.assertTrue(total.evaluate("node => node.scrollWidth <= node.clientWidth"))
 
     def test_keyboard_search_and_points_sort(self):
         page = self.open_demo(False)
@@ -388,11 +390,16 @@ class AwardBrowserTests(unittest.TestCase):
         expect(page.locator("#hotels article")).to_have_count(1)
         page.locator("#flightsMax").fill("275")
         expect(page.locator("#flights article")).to_have_count(2)
+        page.locator('[data-list="flights"] [data-sort="points"]').click()
+        expect(page.locator("#flights article")).to_have_count(2)
+        expect(page.locator("#hotels article")).to_have_count(1)
         page.locator("#flightsDuration").select_option("240")
         expect(page.locator("#flights article")).to_have_count(1)
         page.locator("#flightsProgram").select_option(label="Demo Miles")
         expect(page.locator("#flights")).to_contain_text("No flights match")
         page.locator("#flightsReset").click()
+        page.locator("#flightsCarry").select_option("included")
+        expect(page.locator("#flights article")).to_have_count(2)
         page.locator("#flightsBags").select_option("included")
         expect(page.locator("#flights article")).to_have_count(0)
         page.locator("#hotelsProgram").select_option(label="Demo Hotel Points")
@@ -405,6 +412,7 @@ class AwardBrowserTests(unittest.TestCase):
         page.locator('[data-case="tokyo"]').click()
         expect(summary).to_contain_text("$2,770.00")
         expect(page.locator("#flightsBags")).to_have_value("")
+        expect(page.locator("#flightsCarry")).to_have_value("")
         expect(page.locator("#flights article")).to_have_count(3)
 
     def test_unknown_filters_evidence_and_zoom(self):
@@ -435,5 +443,11 @@ class AwardBrowserTests(unittest.TestCase):
             expect(offer.locator("details")).to_contain_text("Taxes")
             expect(offer.locator("details")).to_contain_text("Example")
             expect(offer.locator("img")).to_have_count(0)
+            page.locator(f"#{kind}Fees").select_option("known")
+            expect(offer).to_have_count(0)
+            page.locator(f"#{kind}Fees").select_option("unknown")
+            offer.locator("summary").click()
         expect(page.locator("#recommendations")).to_contain_text("unconfirmed mandatory charges")
+        if folder := os.environ.get("FAREFORGE_DEMO_SCREENSHOTS"):
+            page.screenshot(path=Path(folder) / "zoom.png", full_page=True, animations="disabled")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 640)
