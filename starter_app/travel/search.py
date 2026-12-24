@@ -5,6 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from threading import Lock
 from time import monotonic
+import json
 import os
 
 from .providers import ProviderError, SearchBudget, flight_params, hotel_params, live_offers
@@ -41,7 +42,7 @@ class LiveSearch:
         self.pool.shutdown(wait=True, cancel_futures=True)
 
     def _load(self, trip, refresh, start):
-        budget = SearchBudget(pool=self.pool, refresh=refresh, clock=self.clock, deadline=self.deadline)
+        budget = SearchBudget(pool=self.pool, refresh=refresh, clock=self.clock, deadline=self.deadline - (self.clock() - start))
         details = []
         error = ""
         try:
@@ -62,7 +63,7 @@ class LiveSearch:
         return Listings(flights, hotels, warnings, details, report, error)
 
     def _reuse(self, result, source, start, created):
-        copy = deepcopy(result)
+        copy = Listings(**json.loads(result)) if isinstance(result, bytes) else deepcopy(result)
         now = self.clock()
         copy.report.update(cache=source, request_count=0, flight_requests=0, hotel_requests=0,
                            elapsed_ms=round((now - start) * 1000), age_seconds=int(now - created))
@@ -95,17 +96,20 @@ class LiveSearch:
                 future, _, created = pending
         if not owner:
             try:
-                result = future.result(timeout=self.deadline)
+                result = future.result(timeout=max(0, self.deadline - (self.clock() - start)))
             except FutureTimeout as exc:
                 raise ProviderError("provider_timeout", "Shared search timed out.") from exc
             return self._reuse(result, "shared", start, created)
 
         try:
             result = self._load(trip, refresh, start)
+            encoded = None
+            if self.ttl and result.flights and result.hotels and not result.details:
+                encoded = json.dumps(vars(result), separators=(",", ":")).encode()
             with self.lock:
-                if (self.pending.get(key, (None,))[0] is future and self.clock() - start < self.ttl
-                        and result.flights and result.hotels and not result.details):
-                    self.cache[key] = (start, deepcopy(result))
+                if (encoded and len(encoded) <= 256 * 1024 and self.clock() - start < self.ttl
+                        and self.pending.get(key, (None,))[0] is future):
+                    self.cache[key] = (start, encoded)
                     while len(self.cache) > self.capacity:
                         self.cache.popitem(last=False)
             future.set_result(result)

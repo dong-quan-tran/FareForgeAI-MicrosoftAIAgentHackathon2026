@@ -101,6 +101,12 @@ class ServerTests(unittest.TestCase):
                 if name == "page timeout":
                     self.assertEqual(result["hotels"][0]["total_cash_usd"], 300)
 
+    def test_unsupported_scope_and_invalid_refresh_cost_nothing(self):
+        for change in ({"currency": "EUR"}, {"scope": "all"}, {"refresh": "false"},
+                       {"mode": "demo", "refresh": True}):
+            with self.subTest(change=change):
+                self.assertEqual(self.live_search([], **change)[0], 400)
+
     def test_live_failure_is_distinct_from_invalid_input_and_empty_results(self):
         status, result = self.live_search([TimeoutError("private"), {}, {"error": "private"}])
         self.assertEqual(status, 502)

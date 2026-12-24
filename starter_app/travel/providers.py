@@ -50,6 +50,7 @@ def _fetch(params: dict, key: str, *, timeout=20) -> dict:
     try:
         payload = _request(params, key, timeout=timeout)
     except HTTPError as exc:
+        exc.close()
         if exc.code == 429:
             raise ProviderError("rate_limited", "Provider quota or rate limit reached.") from exc
         if exc.code in (502, 503, 504) and not (exc.headers and "Retry-After" in exc.headers):
@@ -86,6 +87,7 @@ class SearchBudget:
         self.lock = Lock()
         self.flight_requests = self.hotel_requests = 0
         self.extra_used = False
+        self.closed = False
         self.jobs = []
 
     @property
@@ -98,7 +100,7 @@ class SearchBudget:
     def _attempt(self, params, key, extra=False):
         with self.lock:
             remaining = self.remaining()
-            if not remaining:
+            if self.closed or not remaining:
                 raise ProviderError("provider_timeout", "The search deadline expired.")
             # Reserve three initial attempts even if a worker fails immediately.
             if self.request_count >= self.limit or (extra and self.extra_used):
@@ -119,8 +121,11 @@ class SearchBudget:
         try:
             return self._attempt(params, key, extra="next_page_token" in params)
         except ProviderError as exc:
-            if exc.code != "transient" or self.extra_used or self.remaining() <= 0.25:
+            if exc.code != "transient" or "next_page_token" in params or self.remaining() <= 0.25:
                 raise
+            with self.lock:
+                if self.closed or self.extra_used:
+                    raise
             self.sleep(0.25)
             return self._attempt(params, key, extra=True)
 
@@ -140,6 +145,8 @@ class SearchBudget:
         return receive
 
     def cancel_pending(self):
+        with self.lock:
+            self.closed = True
         for job in self.jobs:
             job.cancel()
 

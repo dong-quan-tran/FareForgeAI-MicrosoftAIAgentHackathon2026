@@ -1,25 +1,38 @@
-# Connecting Real Flight and Hotel Data
+# Connecting flight and hotel listings
 
-## What the starter provides
-`starter_app/travel/providers.py` is an **optional** SerpApi-based search adapter. The student's own authorized API key goes in local `starter_app/.env`:
+## Set up the optional provider
 
-```
-SERPAPI_KEY=YOUR_PRIVATE_API_KEY_HERE
-```
+The demo makes no network calls. To use live listings, copy [the example configuration](../starter_app/.env.example) to `starter_app/.env`, set an authorized `SERPAPI_KEY` and restart the local server. Run one account per server process and restart after changing credentials. Keep the file private.
 
-Then run `python server.py` and select **Live** in the browser. A normal search requests two one-way flight listings and one hotel page. It can request one additional hotel page. There are no automatic retries.
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `FAREFORGE_WORKERS` | 3 | One to four provider workers shared by the server |
+| `FAREFORGE_DEADLINE` | 20 | Seconds to wait for the whole lookup, above zero and at most 60 |
+| `FAREFORGE_CACHE_SECONDS` | 0 | Local reuse off. Set 1–300 seconds only if your provider agreement permits it |
 
-**Important:** Combining two one-way search prices is **not** the same as verifying an actual round-trip fare. This adapter does not retrieve carrier-specific checkout offers, bag fees, real hotel mandatory-fee details, or reward award inventory. The returned combination is a teaching scaffold, **not a production-quality bargain finder**.
+These are application limits. Check your plan for account throughput, remaining searches and costs. The app cannot measure your billing balance. Use **Search and compare** for an ordinary search. **Refresh prices** sends `refresh: true` and requests `no_cache=true` for every leg and hotel page. This can consume quota even for unchanged inputs. See the provider's [flight](https://serpapi.com/google-flights-api) and [hotel](https://serpapi.com/google-hotels-api) cache controls and [terms](https://serpapi.com/legal).
 
 ## Per-search provider budget
 
-A live search shares a four-attempt limit across both flight legs and hotel pages. FareForge counts each adapter request before sending it, including failed attempts. The limit is local to one search. It does not track account quota, billing or other simultaneous searches.
+Two independent one-way flights and the first hotel page can run concurrently. A single spare request is available for either a dependent hotel page or one retry. HTTP 502, 503 and 504 are eligible after a 250 ms delay if time and budget remain. With a Retry-After header the adapter leaves the retry to a later search. It does not automatically replay timeouts, malformed input, credential errors or [rate limits](https://serpapi.com/api-status-and-error-codes). The four-attempt limit is per lookup, including failures.
 
-For live searches, `POST /api/search` returns a `provider_search` object on HTTP 200 and on a provider outage (502). It contains `provider`, `request_limit`, `request_count`, `flight_requests`, `hotel_requests`, `elapsed_ms` and `status`. Elapsed time covers the provider lookup and listing normalization, excluding the subsequent trip comparison. It does not measure the age of a quote. Demo and invalid requests omit this object.
+The deadline includes waiting for a worker. The server cancels queued jobs, discards late listings and keeps timely results from the other component. A running socket operation can finish later. Editing the form invalidates the browser response but cannot reverse charges already incurred.
+
+### Reuse and repricing
+
+Concurrent identical lookups share work even when local retention is off. Refresh bypasses an ordinary lookup and can join another refresh. An older response cannot overwrite a refreshed entry. The key covers provider, live mode and all listing parameters including airport pair, hotel destination, dates, party, currency and locale. Bags and rewards are local pricing inputs. API keys, balances, valuations and card names stay outside cached data and keys.
+
+Local reuse stores up to 32 sets of normalized, unpriced listings in process memory. Each serialized entry is at most 256 KiB. Entries expire from the start of the original search and are evicted on access or by least recent use. Empty, incomplete and warning-bearing retrievals are skipped. Missing mandatory charges still appear as unknown when the provider supplied listings successfully. Each response recalculates costs using the current preferences. After expiry an ordinary search can use quota again.
+
+### API and timing
+
+`POST /api/search` supports USD and primary-airport scope. Live responses include `provider_search` with the provider, actual scope, request counts by type, limit, elapsed milliseconds, status, cache state and age in seconds. A hit or shared caller reports zero additional calls. The age measures time since the reused lookup started. Flight availability for a group is unconfirmed because the adapter requests one adult and multiplies the fare.
+
+`observed_utc` is local retrieval time. The flight pair uses the later retrieval and retains both leg timestamps. `provider_processed_utc` comes from provider search metadata if available. `quote_utc` remains null because an airline or hotel quote time is unavailable. The browser flags the oldest known listing timestamp as stale after five minutes, an application display threshold independent of local expiry. Missing processing time does not establish freshness. Issuer rates have their own catalog dates.
 
 ### Offline baseline
 
-Run `python -m unittest discover -s tests -k provider_search_baseline -v` from `starter_app`. Each mock response advances a fake clock by 125 ms. The times below are synthetic, with no network activity.
+Run `python -m unittest discover -s tests -k provider_search_baseline -v` from `starter_app`. The original serial adapter stopped after the first failed flight leg, so its outage case used two attempts (250 ms). The current test uses a single worker with both flight legs scheduled. Each mock response advances a fake clock by 125 ms. The times below are synthetic, with no network activity.
 
 | Scenario | Flight calls | Hotel calls | Elapsed | Status |
 | --- | ---: | ---: | ---: | --- |
@@ -27,9 +40,11 @@ Run `python -m unittest discover -s tests -k provider_search_baseline -v` from `
 | Second hotel page | 2 | 2 | 500 ms | complete |
 | Second page timeout | 2 | 2 | 500 ms | partial |
 | Successful empty responses | 2 | 1 | 375 ms | empty |
-| First flight leg and first hotel page fail | 1 | 1 | 250 ms | failed |
+| First flight leg and first hotel page fail | 2 | 1 | 375 ms | failed |
 
 One of five deliberately constructed cases returned partial results. This measures fixture coverage only. A successful lookup can still lack a flight or hotel. Check the individual lists and warnings for missing inventory and `summary.price_complete` for missing charges.
+
+The [sanitized adapter fixtures](../starter_app/tests/fixtures/serpapi.json) retain selected fields from public documentation examples. The tests use simulated listings for failures and pagination. They make no paid requests. To test expiry, refresh races and the worker limit, run `python -m unittest discover -s tests -p test_search.py -v`.
 
 ## Partial results and freshness
 
@@ -52,7 +67,7 @@ The search endpoint retains the existing text warnings. Each entry in `warning_d
 - [SerpApi Google Hotels API](https://serpapi.com/google-hotels-api): engine `google_hotels`, fields include `q`, `check_in_date`, `check_out_date`, `adults`, `properties` and `total_rate`.
 - [Agent Skills open specification](https://agentskills.io/specification).
 
-SerpApi is a third-party service, not Google's official public flight-booking API. Availability, usage plans, quota and costs can change. Ask organizers for pre-provisioned authorized credentials if real searches are a requirement.
+SerpApi is a third-party service, not Google's official public flight-booking API. Availability, usage plans, quota and costs can change. Check coverage, whole-party pricing, award evidence, permitted reuse, throughput and cost per successful trip before adding another adapter.
 
 ## Build a stronger integration
 1. Create a separate provider adapter for each permitted data source. Follow API terms.
@@ -70,7 +85,7 @@ The default UI lets users manually enter points per dollar and their own cents-p
 ### Flight and hotel shortlist + points sort (live mode)
 - **Shortlist.** Keep up to ten offers per category. Reserve a place for the lowest known cash estimate from the retrieved listings. Fill remaining places by estimated card coverage, then price. If the minimum is already selected, it uses no extra slot. The adapter retains card-first order and the engine sorts by cash. A single slot always goes to a cash minimum.
 - **Scope.** Collapse identical provider records and keep distinct fare or room conditions. The cash comparison covers only retrieved options for this search. Fees can be unknown. Points badges cover the displayed estimates only. More pages, routes or bookable combinations could change the result.
-- **Hotels:** the chain comes from brand words in the hotel name (Courtyard → Marriott, Hampton Inn → Hilton…). Marriott: both cards; Hyatt, IHG, Wyndham: Chase; Hilton, Choice: Amex. If page 1 has fewer than 10 qualifying priced listings before deduplication, one more SerpApi page is requested (one extra API credit).
+- **Hotels:** the chain comes from brand words in the hotel name (Courtyard → Marriott, Hampton Inn → Hilton…). Marriott: both cards; Hyatt, IHG, Wyndham: Chase; Hilton, Choice: Amex. When page one has fewer than ten qualifying priced listings, a continuation token, time and budget must all be available for page two.
 - **Flights:** consider every priced leg in both response groups. Exclude explicit airport or departure-date conflicts. Where timestamps are supplied, a return must depart after arrival at the destination. Missing times remain unverified. Process arrivals from latest to earliest, retaining the six cheapest eligible returns at each step. Rank outbound options by their cheapest eligible total and keep six, giving at most 36 pairs without extra API calls. Each leg uses the first airline on it. A leg can be paid through the airline's own program **or an alliance partner** that can book it, e.g. American → British Airways / Iberia / Qatar Avios (both cards), United → Aeroplan, KrisFlyer, ANA, LifeMiles, Delta → Flying Blue, Virgin Atlantic. A card must reach a program on both legs. Spirit, Frontier and similar airlines have no option.
 - **Points estimate:** cash (pre-tax for hotels when SerpApi gives it) ÷ The Points Guy's November 2026 value for the program, converted with each card's transfer ratio and rounded up to the transfer increment. Each card uses whichever reachable program needs the fewest of its points. Partner award charts are **not** modeled, and because the method is cash ÷ value, programs valued higher (e.g. LifeMiles 1.65¢) look cheaper. Treat every figure as a rough estimate.
 - **Sort by points:** fewest card points first, whichever card needs fewer; offers with no points figure go last. Demo mode sorts on the fictional award prices.

@@ -114,7 +114,8 @@ function ageLabel(value){
 }
 function listingAge(offer){
   const times=[offer,...(offer.legs||[])].flatMap(item=>[item.observed_utc,item.provider_processed_utc]);
-  const oldest=times.filter(Boolean).sort()[0]||'';
+  const valid=times.filter(value=>Number.isFinite(Date.parse(value)));
+  const oldest=valid.sort((a,b)=>Date.parse(a)-Date.parse(b))[0]||'';
   return `<span data-observed="${safe(oldest)}">${ageLabel(oldest)}</span>`;
 }
 setInterval(()=>{
@@ -156,6 +157,8 @@ function evidenceHtml(offer,isHotel,query,missing,observed,link){
               ['Cancellation',offer.refundable==null?'Unknown':offer.refundable?'Refundable listed':'Nonrefundable listed']);
   }
   if(isLive(offer)){
+    rows.push(['Estimated rewards',fmtPts(offer.reward_points_earned)+' points at '+query.card_multiplier+' per dollar'],
+              ['After rewards',price(offer.cash_after_rewards_estimate_usd)+' estimated cost at '+query.point_value_cents+'¢ per point. Cash due is unchanged.']);
     rows.push(['Provider processed',utcTime(offer.provider_processed_utc)],['Quote time',utcTime(offer.quote_utc)]);
     for(const leg of offer.legs||[]){
       const name=leg.direction==='return'?'Return':'Outbound';

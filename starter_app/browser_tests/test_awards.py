@@ -480,10 +480,12 @@ class AwardBrowserTests(unittest.TestCase):
             self.search(page)
             expect(page.locator("#providerInfo")).to_contain_text("SerpApi · 3 of 4")
             expect(page.locator("#hotels")).to_contain_text("Stale")
+            expect(page.locator("#hotels details")).to_contain_text("$95.50 estimated cost")
             expect(page.locator("#recommendations")).to_contain_text("$260.00")
             page.locator("#pointValue").fill("2")
             self.search(page)
             expect(page.locator("#providerInfo")).to_contain_text("Local cache · SerpApi · 0 of 4")
+            expect(page.locator("#hotels details")).to_contain_text("$94.00 estimated cost")
             self.assertEqual(calls.call_count, 3)
             with page.expect_response(self.origin + "/api/search") as response:
                 page.locator("#refreshPrices").click()
