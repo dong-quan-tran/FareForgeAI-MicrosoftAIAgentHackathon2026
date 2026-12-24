@@ -249,12 +249,13 @@ def compare(query: dict[str, Any], flight_raw: list[dict], hotel_raw: list[dict]
     recommendations = []
     if lowest_flight:
         label = "Lowest modeled flight cost" if lowest_flight["price_complete"] else "Lowest known flight estimate"
-        detail = "including modeled selected bag fees" if lowest_flight["price_complete"] else "required fees remain unknown"
-        recommendations.append(f"{label}: ${lowest_flight['total_cash_usd']:,.2f} for {query['travelers']} traveler(s); {detail}.")
+        detail = "including selected baggage" if lowest_flight["price_complete"] else "required fees remain unknown"
+        party = "1 traveler" if query["travelers"] == 1 else f"{query['travelers']} travelers"
+        recommendations.append(f"{label}: ${lowest_flight['total_cash_usd']:,.2f} for {party}, {detail}.")
     if lowest_hotel:
         label = "Lowest modeled hotel cost" if lowest_hotel["price_complete"] else "Lowest known hotel estimate"
-        detail = "including modeled mandatory fees" if lowest_hotel["price_complete"] else "required fees remain unknown"
-        recommendations.append(f"{label}: ${lowest_hotel['total_cash_usd']:,.2f} for the full stay; {detail}.")
+        detail = "including mandatory fees" if lowest_hotel["price_complete"] else "required fees remain unknown"
+        recommendations.append(f"{label}: ${lowest_hotel['total_cash_usd']:,.2f} for the full stay, {detail}.")
     for flight in flights:
         missing = flight["award_unknown_fee_categories"]
         if missing and flight["award_affordable"]:

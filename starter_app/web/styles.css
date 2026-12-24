@@ -336,12 +336,12 @@ select:focus {
   opacity: 0.65;
 }
 .scenarios {
+  flex-direction: column;
   border-top: 1px solid var(--border);
   margin-top: 20px;
   padding-top: 17px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: start;
   gap: 12px;
 }
 .scenarios p {
@@ -390,7 +390,6 @@ select:focus {
   background: #154738;
   color: #fff;
   border: 0;
-  min-height: 274px;
 }
 .dark-card p {
   color: #bcd9c7;
@@ -679,10 +678,6 @@ footer {
   .hero h1 {
     font-size: 50px;
   }
-  .scenarios {
-    flex-direction: column;
-    align-items: start;
-  }
   .section-heading h2 {
     font-size: 27px;
   }
@@ -690,6 +685,7 @@ footer {
     gap: 12px;
   }
   .step-mark {
+    white-space: nowrap;
     font-size: 9px;
   }
   .topline span:last-child {
@@ -708,7 +704,8 @@ footer {
     padding: 20px;
   }
   .offer-top {
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 8px;
   }
   .offer .cost small {
     text-align: left;

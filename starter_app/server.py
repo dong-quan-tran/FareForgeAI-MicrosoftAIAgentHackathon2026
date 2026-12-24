@@ -90,7 +90,7 @@ def main() -> None:
     load_local_env()
     port = int(os.environ.get("PORT", "8000"))
     print(f"FareForge AI: http://127.0.0.1:{port}")
-    print("Demo mode = FICTIONAL OFFERS. Live mode requires an authorized SerpApi key.")
+    print("Fictional demo available offline. Live listings require an authorized SerpApi key.")
     with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
         server.serve_forever()
 

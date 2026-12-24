@@ -25,7 +25,6 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python scripts/portability_check.py
       - run: node --check starter_app/web/app.js
-      - run: git ls-files prompts
 
   browser:
     runs-on: ubuntu-24.04

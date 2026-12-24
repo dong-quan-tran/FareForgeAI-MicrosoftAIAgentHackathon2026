@@ -127,7 +127,7 @@ class AwardBrowserTests(unittest.TestCase):
                 summary = page.locator("#recommendations")
                 flight = page.locator('[data-offer-id="NYC-F2"]')
                 # At 90,000 points the hotel ties cash and beats the flight.
-                expect(summary).to_contain_text("hotel award: NYC-H2")
+                expect(summary).to_contain_text("Hotel award scenario · NYC-H2")
                 expect(summary).to_contain_text("Cash and points have equal modeled value")
                 expect(flight).to_contain_text("Selected bags: $0.00")
                 bag = page.locator("#checkedBag")
@@ -136,7 +136,7 @@ class AwardBrowserTests(unittest.TestCase):
                 expect(bag).to_be_checked()
                 self.search(page)
                 expect(summary).to_contain_text("$1,048.00")
-                expect(summary).to_contain_text("hotel award: NYC-H2")
+                expect(summary).to_contain_text("Hotel award scenario · NYC-H2")
                 expect(summary).to_contain_text("Excluded flight award NYC-F2")
                 expect(flight).to_contain_text("Unknown: checked bag fees")
                 expect(summary).not_to_contain_text("Points offer better modeled value by $8.00")
@@ -149,7 +149,7 @@ class AwardBrowserTests(unittest.TestCase):
                 expect(summary).to_contain_text("No eligible points scenario to compare")
                 bag.uncheck()
                 self.search(page)
-                expect(summary).to_contain_text("flight award: NYC-F2")
+                expect(summary).to_contain_text("Flight award scenario · NYC-F2")
                 expect(flight).not_to_contain_text("Excluded from comparison")
 
     def test_known_award_bag_verdicts(self):
@@ -234,6 +234,8 @@ class AwardBrowserTests(unittest.TestCase):
                     hotel = page.locator("#hotels article")
                     expect(hotel).to_contain_text("$230.00")
                     expect(hotel).to_contain_text("Retrieved")
+                    expect(hotel).to_contain_text("Live listing")
+                    expect(hotel).to_contain_text("Estimated transfer")
                     expect(hotel).to_contain_text("Transfer ratios last checked " + table()["checked_on"])
                     expect(page.locator("#recommendations")).to_contain_text("$380.00")
                     with page.expect_response(self.origin + "/api/search") as response:
