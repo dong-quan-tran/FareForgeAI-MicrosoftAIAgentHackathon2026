@@ -365,3 +365,75 @@ class AwardBrowserTests(unittest.TestCase):
         expect(page.locator("#flights article").first).to_have_attribute("data-offer-id", "LAS-F1")
         expect(summary).to_contain_text("$835.00")
         expect(page.locator("#searchButton")).to_be_enabled()
+
+    def test_filters_preserve_benchmark_and_restore_only_target_list(self):
+        page = self.open_demo(True)
+        page.set_viewport_size({"width": 320, "height": 760})
+        for kind in ("flights", "hotels"):
+            page.locator(f"#{kind}Filters summary").click()
+        page.locator("#flightsStops").select_option("1")
+        page.locator("#hotelsRefund").select_option("no")
+        expect(page.locator("#flightCount")).to_contain_text("1 of 3")
+        expect(page.locator("#hotelCount")).to_contain_text("1 of 2")
+        expect(page.locator("#flights article")).to_have_attribute("data-offer-id", "NYC-F3")
+        summary = page.locator("#recommendations")
+        expect(summary).to_contain_text("Unfiltered comparison")
+        expect(summary).to_contain_text("$1,003.00")
+        restore = summary.get_by_role("link", name="Flight NYC-F1", exact=False)
+        expect(restore).to_contain_text("hidden")
+        restore.focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#flights article").first).to_be_focused()
+        expect(page.locator("#flights article")).to_have_count(3)
+        expect(page.locator("#hotels article")).to_have_count(1)
+        page.locator("#flightsMax").fill("275")
+        expect(page.locator("#flights article")).to_have_count(2)
+        page.locator("#flightsDuration").select_option("240")
+        expect(page.locator("#flights article")).to_have_count(1)
+        page.locator("#flightsProgram").select_option(label="Demo Miles")
+        expect(page.locator("#flights")).to_contain_text("No flights match")
+        page.locator("#flightsReset").click()
+        page.locator("#flightsBags").select_option("included")
+        expect(page.locator("#flights article")).to_have_count(0)
+        page.locator("#hotelsProgram").select_option(label="Demo Hotel Points")
+        page.locator("#hotelsMax").fill("800")
+        expect(page.locator("#hotels article")).to_have_count(0)
+        summary.get_by_role("link", name="Hotel NYC-H2", exact=False).click()
+        expect(page.locator('[data-offer-id="NYC-H2"]')).to_be_focused()
+        expect(page.locator("#flights article")).to_have_count(0)
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
+        page.locator('[data-case="tokyo"]').click()
+        expect(summary).to_contain_text("$2,770.00")
+        expect(page.locator("#flightsBags")).to_have_value("")
+        expect(page.locator("#flights article")).to_have_count(3)
+
+    def test_unknown_filters_evidence_and_zoom(self):
+        page = self.open_demo(False)
+        page.set_viewport_size({"width": 640, "height": 900})
+        page.add_style_tag(content="body { zoom: 200% }")
+
+        def incomplete(query):
+            flights, hotels = demo_offers(query)
+            flight = flights[0]
+            flight.update(carrier="LongCarrier" * 14, stops=None, duration_minutes=None,
+                          checked_bag_included=None, fees_incomplete=True)
+            hotels[0].update(refundable=None, fees_incomplete=True)
+            return [flight], [hotels[0]]
+
+        with patch("server.demo_offers", side_effect=incomplete):
+            self.search(page)
+        for kind in ("flights", "hotels"):
+            page.locator(f"#{kind}Filters summary").click()
+            for key in (["Stops", "Duration", "Bags"] if kind == "flights" else ["Refund"]):
+                page.locator(f"#{kind}{key}").select_option("unknown")
+            page.locator(f"#{kind}Fees").select_option("unknown")
+            page.locator(f"#{kind}Program").select_option("unknown")
+            offer = page.locator(f"#{kind} article")
+            expect(offer).to_have_count(1)
+            offer.locator("summary").click()
+            expect(offer.locator("details")).to_contain_text("unconfirmed mandatory charges")
+            expect(offer.locator("details")).to_contain_text("Taxes")
+            expect(offer.locator("details")).to_contain_text("Example")
+            expect(offer.locator("img")).to_have_count(0)
+        expect(page.locator("#recommendations")).to_contain_text("unconfirmed mandatory charges")
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 640)

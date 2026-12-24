@@ -209,12 +209,70 @@
           Run a search to see sample results.
         </div>
         <div id="modeBanner" class="mode-banner" role="note"></div>
+        <div id="recommendations"></div>
         <div class="two-results">
           <div>
             <div class="result-title">
               <h3>Flights</h3>
-              <span id="flightCount"></span>
+              <span id="flightCount" role="status"></span>
             </div>
+            <details class="filters" id="flightsFilters" hidden>
+              <summary>Filter flights</summary>
+              <div class="grid2">
+                <label>Max known price (USD)
+                  <input id="flightsMax" type="number" min="0" step="0.01" placeholder="No limit" />
+                </label>
+                <label>Required costs
+                  <select id="flightsFees">
+                    <option value="">Any</option>
+                    <option value="known">Complete</option>
+                    <option value="unknown">Unknown fees</option>
+                  </select>
+                </label>
+                <label>Total stops
+                  <select id="flightsStops">
+                    <option value="">Any</option>
+                    <option value="0">Nonstop</option>
+                    <option value="1">One stop</option>
+                    <option value="2">Two or more</option>
+                    <option value="unknown">Unknown</option>
+                  </select>
+                </label>
+                <label>Total flight time
+                  <select id="flightsDuration">
+                    <option value="">Any</option>
+                    <option value="240">Up to 4 hours</option>
+                    <option value="480">Up to 8 hours</option>
+                    <option value="960">Up to 16 hours</option>
+                    <option value="1440">Up to 24 hours</option>
+                    <option value="unknown">Unknown</option>
+                  </select>
+                </label>
+                <label>Checked bag
+                  <select id="flightsBags">
+                    <option value="">Any</option>
+                    <option value="included">Included</option>
+                    <option value="extra">Extra charge</option>
+                    <option value="unknown">Unknown</option>
+                  </select>
+                </label>
+                <label>Carry-on
+                  <select id="flightsCarry">
+                    <option value="">Any</option>
+                    <option value="included">Included</option>
+                    <option value="extra">Extra charge</option>
+                    <option value="unknown">Unknown</option>
+                  </select>
+                </label>
+                <label>Rewards program
+                  <select id="flightsProgram">
+                    <option value="">Any</option>
+                    <option value="unknown">Unknown</option>
+                  </select>
+                </label>
+              </div>
+              <button type="button" id="flightsReset">Reset flight filters</button>
+            </details>
             <div
               class="sort-toggle"
               role="group"
@@ -233,8 +291,38 @@
           <div>
             <div class="result-title">
               <h3>Hotels</h3>
-              <span id="hotelCount"></span>
+              <span id="hotelCount" role="status"></span>
             </div>
+            <details class="filters" id="hotelsFilters" hidden>
+              <summary>Filter hotels</summary>
+              <div class="grid2">
+                <label>Max known price (USD)
+                  <input id="hotelsMax" type="number" min="0" step="0.01" placeholder="No limit" />
+                </label>
+                <label>Required costs
+                  <select id="hotelsFees">
+                    <option value="">Any</option>
+                    <option value="known">Complete</option>
+                    <option value="unknown">Unknown fees</option>
+                  </select>
+                </label>
+                <label>Cancellation
+                  <select id="hotelsRefund">
+                    <option value="">Any</option>
+                    <option value="yes">Refundable</option>
+                    <option value="no">Nonrefundable</option>
+                    <option value="unknown">Unknown</option>
+                  </select>
+                </label>
+                <label>Rewards program
+                  <select id="hotelsProgram">
+                    <option value="">Any</option>
+                    <option value="unknown">Unknown</option>
+                  </select>
+                </label>
+              </div>
+              <button type="button" id="hotelsReset">Reset hotel filters</button>
+            </details>
             <div
               class="sort-toggle"
               role="group"
@@ -251,7 +339,6 @@
             <div id="hotels" class="offer-stack"></div>
           </div>
         </div>
-        <div id="recommendations"></div>
         <div id="warnings" class="warnings-bottom"></div>
       </section>
       <section id="notes" class="notes">

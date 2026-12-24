@@ -1096,3 +1096,86 @@ footer {
     overflow-wrap: anywhere;
   }
 }
+
+/* Comparison links, filters and itemized prices */
+#recommendations:not(:empty) {
+  margin: 16px 0 28px;
+}
+.pick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 14px;
+}
+.pick-links a,
+.filters button {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #96b7a7;
+  color: #174b3c;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.offer:focus {
+  outline: 3px solid #176958;
+  outline-offset: 3px;
+}
+.offer {
+  scroll-margin-top: 14px;
+}
+.filters,
+.evidence {
+  margin: 12px 0;
+  font-size: 13px;
+  color: #284755;
+  border-block: 1px solid var(--border);
+}
+.filters summary,
+.evidence summary {
+  cursor: pointer;
+  font-weight: 750;
+  padding: 12px 0;
+}
+.filters button {
+  margin-block: 12px;
+}
+.filters label,
+.two-results > div,
+.offer-top > div,
+.payment-comparison > div,
+.pe-head > strong {
+  min-width: 0;
+}
+.filters input,
+.filters select {
+  min-width: 0;
+  max-width: 100%;
+}
+.filters .grid2 label {
+  font-size: 13px;
+}
+.offer, .reco-box, .empty {
+  overflow-wrap: anywhere;
+}
+.offer .cost {
+  white-space: normal;
+}
+.result-title, .sort-toggle, .pe-head, .points-estimate li, .tags {
+  flex-wrap: wrap;
+}
+.result-title span, .empty {
+  color: #48616c;
+}
+@media (max-width: 570px) {
+  .reco-box, .payment-comparison > div {
+    padding: 14px;
+  }
+  .payment-comparison strong {
+    font-size: 22px;
+  }
+  .pick-links a {
+    flex: 1 1 100%;
+  }
+}

@@ -98,6 +98,33 @@ function flightAwardFees(offer){
     +(missing.length?`<br>Excluded from comparison. Unknown: ${safe(missing.join(', '))}.`:'');
 }
 
+function evidenceHtml(offer,isHotel,query,missing,observed,link){
+  const price=value=>Number.isFinite(value)?money(value):'Unknown';
+  const fees=isHotel?offer.mandatory_fees_usd:offer.mandatory_per_traveler_usd;
+  const before=offer.stay_rate_before_taxes_usd;
+  const taxes=isHotel && Number.isFinite(before) && Number.isFinite(offer.stay_rate_usd)
+    ? money(offer.stay_rate_usd-before)+' in listed taxes and fees combined'
+    : 'No separate tax amount supplied';
+  const rows=[
+    ['Source',offer.source||'Unknown'],
+    ['Observed',observed],
+    ['Party',query.travelers+(query.travelers===1?' traveler':' travelers')],
+    ['Price basis',isHotel?offer.rate_basis||'Full stay':offer.price_basis||'Per traveler × party size'],
+    [isHotel?'Stay rate':'Base per traveler',price(isHotel?offer.stay_rate_usd:offer.base_per_traveler_usd)],
+    [isHotel?'Mandatory fees':'Fees per traveler',offer.fees_incomplete && !fees?'Unknown':price(fees)],
+    ['Taxes',taxes],
+    ['Missing costs',missing.join(', ')||'None flagged for this cash price']
+  ];
+  if(isHotel){
+    rows.push(['Room',offer.room_type||'Unknown'],
+              ['Cancellation',offer.refundable==null?'Unknown':offer.refundable?'Refundable listed':'Nonrefundable listed']);
+  }
+  if(offer.award_program)rows.push(['Award program',offer.award_program]);
+  return `<details class="evidence"><summary>Price breakdown and source</summary>
+    <dl class="detail-list">${rows.map(([label,value])=>`<div><dt>${label}</dt><dd>${safe(value)}</dd></div>`).join('')}</dl>
+    ${link}</details>`;
+}
+
 function offerHtml(offer,index,isHotel,query,marks=null){
   const complete=offerComplete(offer);
   const missing=complete?[]:unknownFees(offer,isHotel,query);
@@ -130,10 +157,11 @@ function offerHtml(offer,index,isHotel,query,marks=null){
     :index===0?'<span class="tag best">Lowest known price</span>':'';
   const programTag=est?`<span class="tag program">${safe(est.programs.map(p=>p.short).join(' + '))} · ${safe(est.cards.map(c=>c.card_short).join(' + '))}</span>`
     :isLive(offer)?'<span class="tag no-points">No Chase/Amex points option</span>':'';
-  return `<article class="offer ${index===0?'offer-best':''}" data-offer-id="${safe(offer.id)}">
-    <div class="offer-top"><div>${marks?`<span class="rank">#${index+1}</span>`:''}<h4>${safe(title)}</h4><div class="sourceline">${safe(offer.source||'Source unknown')} ${link}</div></div><div class="cost">${money(offer.total_cash_usd)}<small>${safe(priceNote)}</small></div></div>
+  return `<article tabindex="-1" id="${isHotel?'hotels':'flights'}-${safe(offer.id)}" class="offer ${index===0?'offer-best':''}" data-offer-id="${safe(offer.id)}">
+    <div class="offer-top"><div>${marks?`<span class="rank">#${index+1}</span>`:''}<h4>${safe(title)}</h4><div class="sourceline">${safe(offer.source||'Source unknown')}</div></div><div class="cost">${money(offer.total_cash_usd)}<small>${safe(priceNote)}</small></div></div>
     <div class="tags">${statusTag(offer)}${rankTags}${programTag}<span class="tag">${safe(offer.id)}</span></div>
     ${body}${unknownBox}${award}${est?pointsEstimateHtml(est):''}
+    ${evidenceHtml(offer,isHotel,query,missing,observed,link)}
     <div class="offer-foot"><span>${safe(observed)}</span><span>${offer.checkout_verified?'Checkout verified':'Not checkout verified'}</span></div></article>`;
 }
 
@@ -151,6 +179,103 @@ function pointsEstimateHtml(est){
 const lists={flights:{sort:'cash',items:[],isHotel:false},hotels:{sort:'cash',items:[],isHotel:true}};
 let currentQuery=null;
 let currentMode='demo';
+// Program names describe available estimates and demo scenarios, not eligibility.
+function programs(offer){
+  const names=new Set();
+  if(offer.award_program)names.add(offer.award_program);
+  for(const card of offer.points_estimate?.cards || []){
+    names.add(card.card_name);
+    for(const partner of card.programs)names.add(partner.name);
+  }
+  return [...names];
+}
+
+function matchesFilters(offer,filters){
+  if(filters.Max!=='' && offer.total_cash_usd>Number(filters.Max))return false;
+  if(filters.Fees && filters.Fees!==(offerComplete(offer)?'known':'unknown'))return false;
+  if(filters.Program){
+    const names=programs(offer);
+    if(filters.Program==='unknown'?names.length:!names.includes(filters.Program))return false;
+  }
+  const matches=(key,actual)=>!filters[key] || filters[key]===actual;
+  const yesNo=(value,yes,no)=>value==null?'unknown':value?yes:no;
+  if(!matches('Refund',yesNo(offer.refundable,'yes','no')))return false;
+  if(!matches('Bags',yesNo(offer.checked_bag_included,'included','extra')))return false;
+  if(!matches('Carry',yesNo(offer.carry_on_included,'included','extra')))return false;
+  if(!matches('Stops',offer.stops==null?'unknown':String(Math.min(2,offer.stops))))return false;
+  if(!filters.Duration)return true;
+  const minutes=offer.duration_minutes;
+  return filters.Duration==='unknown' ? !(minutes>0) : minutes>0 && minutes<=Number(filters.Duration);
+}
+
+function filterControls(kind){
+  return [...el(kind+'Filters').querySelectorAll('input, select')];
+}
+
+function resetFilters(kind){
+  for(const control of filterControls(kind))control.value='';
+}
+
+function prepareFilters(kind){
+  const list=lists[kind];
+  resetFilters(kind);
+  const select=el(kind+'Program');
+  select.length=2; // Any and Unknown are always present.
+  for(const name of [...new Set(list.items.flatMap(programs))].sort()){
+    select.add(new Option(name,name));
+  }
+  el(kind+'Filters').hidden=!list.items.length;
+}
+
+function visibleOffers(kind){
+  const filters={};
+  for(const control of filterControls(kind))filters[control.id.slice(kind.length)]=control.value;
+  return lists[kind].items.filter(item=>matchesFilters(item,filters));
+}
+
+for(const kind of Object.keys(lists)){
+  el(kind+'Filters').addEventListener('input',()=>renderList(kind,false));
+  el(kind+'Reset').addEventListener('click',()=>{
+    resetFilters(kind);
+    renderList(kind,false);
+  });
+}
+
+// Preserve the server's whole-search comparison even when a filter hides a pick.
+function updatePickLinks(){
+  for(const link of el('recommendations').querySelectorAll('[data-pick]')){
+    const hidden=!el(link.dataset.pick);
+    link.textContent=link.dataset.label+(hidden?' (hidden · reset '+link.dataset.kind+' and show)':'');
+  }
+}
+
+el('recommendations').addEventListener('click',event=>{
+  const link=event.target.closest('[data-pick]');
+  if(!link)return;
+  const {kind,pick}=link.dataset;
+  if(!el(pick)){
+    resetFilters(kind);
+    renderList(kind,false);
+  }
+  el(pick)?.focus();
+});
+
+function pickLinks(summary,award){
+  const links=[];
+  for(const kind of ['flights','hotels']){
+    const type=kind==='flights'?'Flight':'Hotel';
+    const cashId=kind==='flights'?summary.flight_offer_id:summary.hotel_offer_id;
+    const awardId=award?.kind===type.toLowerCase()?award.offer_id:null;
+    for(const id of new Set([cashId,awardId])){
+      if(!id)continue;
+      const label=type+' '+id+(id===awardId && id!==cashId?' · points':' · cash');
+      const target=kind+'-'+id;
+      links.push(`<a href="#${safe(encodeURIComponent(target))}" data-kind="${kind}" data-pick="${safe(target)}" data-label="${safe(label)}">${safe(label)}</a>`);
+    }
+  }
+  return links.length?`<nav class="pick-links" aria-label="Compared offers">${links.join('')}</nav>`:'';
+}
+
 const byCash=(a,b)=>a.total_cash_usd-b.total_cash_usd;
 function sortOffers(items,mode){
   const copy=[...items];
@@ -176,12 +301,25 @@ function renderList(kind,animate){
   const container=el(kind);
   for(const button of document.querySelectorAll(`[data-list="${kind}"] [data-sort]`))button.setAttribute('aria-pressed',String(button.dataset.sort===list.sort));
   el(kind+'SortNote').textContent=list.items.length?sortNote(kind,list.sort):'';
-  if(!list.items.length){container.innerHTML=currentQuery?emptyHtml(kind,currentMode):'';return;}
-  const order=sortOffers(list.items,list.sort);
-  const marks=offerMarks(list.items);
+  if(!list.items.length){
+    container.innerHTML=currentQuery?emptyHtml(kind,currentMode):'';
+    if(currentQuery)el(list.isHotel?'hotelCount':'flightCount').textContent='0 '+kind;
+    return;
+  }
+  const visible=visibleOffers(kind);
+  const count=el(list.isHotel?'hotelCount':'flightCount');
+  count.innerHTML=`${visible.length} of ${list.items.length} ${kind} ${sourceBadge(list.items,currentMode)}`;
+  if(!visible.length){
+    container.innerHTML=`<p class="empty">No ${kind} match. Reset or change the filters above.</p>`;
+    updatePickLinks();
+    return;
+  }
+  const order=sortOffers(visible,list.sort);
+  const marks=offerMarks(visible);
   const existing=new Map([...container.querySelectorAll('[data-offer-id]')].map(node=>[node.dataset.offerId,node]));
   if(!animate||existing.size!==order.length||!order.every(o=>existing.has(o.id))){
     container.innerHTML=order.map((o,i)=>offerHtml(o,i,list.isHotel,currentQuery,marks(o.id))).join('');
+    updatePickLinks();
     return;
   }
   // FLIP: remember where each card was, move it in the DOM, then animate from old to new position.
@@ -247,11 +385,12 @@ function render(data){
     ?'<strong>Fictional demo</strong> · These sample offers cannot be booked.'
     :'<strong>Live listing</strong> · SerpApi prices may omit fees. Verify at checkout.';
   el('warnings').innerHTML=(data.warnings||[]).map((w,i)=>`<div class="warn">${i===0?'<strong>Important:</strong> ':''}${safe(w)}</div>`).join('');
-  el('flightCount').innerHTML=`${data.flights.length} result${data.flights.length===1?'':'s'} ${sourceBadge(data.flights,mode)}`;
-  el('hotelCount').innerHTML=`${data.hotels.length} result${data.hotels.length===1?'':'s'} ${sourceBadge(data.hotels,mode)}`;
   currentQuery=data.query;currentMode=mode;
   lists.flights.items=data.flights;lists.hotels.items=data.hotels;
-  renderList('flights',false);renderList('hotels',false);
+  for(const kind of Object.keys(lists)){
+    prepareFilters(kind);
+    renderList(kind,false);
+  }
   const summary=data.summary;
   const hasTrip=typeof summary.modeled_trip_cash_usd==='number';
   const hasKnown=typeof summary.known_trip_cash_usd==='number';
@@ -259,11 +398,22 @@ function render(data){
   const savings=a?Number(a.economic_savings_usd):null;
   const verdict=a?(savings>0?`Points offer better modeled value by ${money(savings)}.`:savings<0?`Cash offers better modeled value by ${money(-savings)}.`:'Cash and points have equal modeled value.'):'No eligible points scenario to compare.';
   const unavailable=!hasTrip?'A complete trip price is needed before comparing points.':'No affordable points option with complete fee information was returned.';
+  const feeGaps=[];
+  for(const [kind,id] of [['flights',summary.flight_offer_id],['hotels',summary.hotel_offer_id]]){
+    const pick=lists[kind].items.find(item=>item.id===id);
+    if(pick && !offerComplete(pick)){
+      feeGaps.push(id+' · '+unknownFees(pick,kind==='hotels',data.query).join(', '));
+    }
+  }
+  const gaps=feeGaps.length?`<p><strong>Missing cash costs</strong> ${safe(feeGaps.join(' / '))}</p>`:'';
   const comparison=`<div class="payment-comparison"><div><small>PAY CASH</small><strong>${hasTrip?money(summary.modeled_trip_cash_usd):hasKnown?money(summary.known_trip_cash_usd):'Not available'}</strong><p>${hasTrip?'Flight + hotel cash outlay':hasKnown?'Known estimate — required fees unknown':'Flight or hotel results missing'}</p></div><div><small>ONE AWARD + CASH · SCENARIO ONLY</small><strong>${a?money(a.trip_cash_outlay_usd):'Not available'}</strong><p>${a?`Plus ${Number(a.points).toLocaleString()} points<br>Value of points used: ${money(Number(a.points)*data.query.point_value_cents/100)}<br>Total economic cost: <b>${money(a.trip_economic_cost_usd)}</b><br>${a.kind==='flight'?'Flight':'Hotel'} award scenario · ${safe(a.offer_id)}${a.kind==='flight'?flightAwardFees(a):''}`:safe(unavailable)}</p></div></div><p><strong>${safe(verdict)}</strong></p>${a?'<p>Economic cost = cash paid + the value you assign to points spent. Ask the program for an award quote before transferring points.</p>':''}`;
-  el('recommendations').innerHTML=`<div class="reco-box"><h3>Your cash-versus-points comparison</h3>${comparison}${summary.recommendations.map(s=>`<p>${safe(s)}</p>`).join('') || '<p>No recommendation available. Try another search.</p>'}<p><strong>Before booking:</strong> Verify exact flights, room conditions, required fees, and award availability with the provider.</p></div>`;
+  el('recommendations').innerHTML=`<div class="reco-box"><h3>Your cash-versus-points comparison</h3>
+    <p><strong>Unfiltered comparison</strong> · Filters change the lists below. These totals use all returned offers.</p>
+    ${gaps}${comparison}${pickLinks(summary,a)}${summary.recommendations.map(s=>`<p>${safe(s)}</p>`).join('') || '<p>No recommendation available. Try another search.</p>'}<p><strong>Before booking:</strong> Verify exact flights, room conditions, required fees, and award availability with the provider.</p></div>`;
 }
 function clearResults(){
   el('tripContext').hidden=true;
+  for(const kind of Object.keys(lists))el(kind+'Filters').hidden=true;
   el('warnings').textContent='';
   el('modeBanner').className='mode-banner';el('modeBanner').innerHTML='';
   for(const id of ['flights','hotels','recommendations','flightCount','hotelCount'])el(id).innerHTML='';
@@ -272,7 +422,7 @@ function clearResults(){
 }
 // Editing a search also invalidates responses that have not arrived yet.
 el('tripForm').addEventListener('input',()=>{
-  if(!currentQuery && !el('searchButton').disabled && !el('status').textContent)return;
+  if(el('editNotice').textContent)return;
   ++searchVersion;
   clearResults();
   el('status').textContent='';
