@@ -64,7 +64,6 @@ class RepositoryTests(unittest.TestCase):
             self.assertIn(trip, readme)
             self.assertIn(trip, page)
 
-
     def test_json_sources(self):
         for path in sources(".json"):
             with self.subTest(path=path.relative_to(ROOT)):

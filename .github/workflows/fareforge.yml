@@ -42,17 +42,9 @@ jobs:
       - run: python -m playwright install --with-deps --only-shell chromium
       - name: Run Chromium tests on desktop and mobile
         env:
-          FAREFORGE_DEMO_SCREENSHOTS: ${{ runner.temp }}/demo-layouts
           FAREFORGE_TEST_TRACE: ${{ runner.temp }}/fareforge-events.jsonl
         working-directory: starter_app
         run: python -m unittest discover -s browser_tests -v
-      - name: Review fictional demo layouts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: demo-layouts
-          path: ${{ runner.temp }}/demo-layouts/*.png
-          retention-days: 2
       - name: Keep sanitized browser events on failure
         if: failure()
         uses: actions/upload-artifact@v4

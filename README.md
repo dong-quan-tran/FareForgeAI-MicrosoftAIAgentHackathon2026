@@ -2,6 +2,10 @@
 
 Should you pay cash or use points for your next trip? FareForge compares flights and hotel stays for your whole party, including selected bags and known fees. It shows how much cash you would still pay with an award and what the points you spend are worth to you.
 
+![Fictional New York demo showing $1,003 cash or $328 plus 45,000 points](docs/new-york-demo.png)
+
+In this fictional New York example, using points saves $675 in cash. At 1.5 cents each, the 45,000 points you would spend are also worth $675. The two options tie.
+
 ## Try a trip offline in five minutes
 
 Start in the repository root with Python 3.10 or newer. The demo uses the standard library and fictional offers. You can run it without an account, network connection or API key.

@@ -15,6 +15,16 @@ Both desktop and mobile Chromium layouts exercise the NYC baggage toggle, points
 
 To reproduce a failure, read the mobile and fee values in the failing subtest. Run the same command with `-k unknown_checked_bag` or `-k known_award_bag` to isolate one test.
 
+## Review the fictional demo
+
+The layout test checks for horizontal overflow at 375, 768 and 1440 CSS pixels. To save the full page and comparison panel at each width, run this from `starter_app` after installing the browser dependencies.
+
+```bash
+FAREFORGE_DEMO_SCREENSHOTS=/tmp/fareforge-demo python -m unittest discover -s browser_tests -k demo_layouts
+```
+
+Review the fictional New York totals before copying `comparison-1440.png` to `docs/new-york-demo.png`. The default run saves no screenshots.
+
 ## Continuous integration
 
 The offline command `python scripts/portability_check.py` runs from the repository root without installing Playwright. It checks required files, JSON syntax and duplicate keys, demo inventory, conversion parameters and partner references, plus local Markdown file and heading links. It skips external URLs and fenced code. It does not verify live rates or external sites.
