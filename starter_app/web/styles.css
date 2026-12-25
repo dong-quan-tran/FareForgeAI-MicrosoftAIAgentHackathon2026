@@ -1205,3 +1205,12 @@ footer {
 #providerInfo:empty {
   margin: 0;
 }
+
+#flexOptions { margin-block: 1rem; }
+#flexOptions label { display: block; margin-block: .65rem; }
+#flexOptions input[type=checkbox] { width: auto; vertical-align: middle; }
+#scopePreview, #coverage { font-size: .9rem; line-height: 1.5; }
+.grid-scroll { max-height: 21rem; overflow: auto; margin-bottom: 1rem; }
+.grid-scroll table { width: 100%; border-collapse: collapse; text-align: left; }
+.grid-scroll th, .grid-scroll td { padding: .55rem; border-bottom: 1px solid #b6cacb; }
+.grid-scroll .chosen { background: #d9f5ed; color: #103e39; font-weight: 700; }

@@ -12,7 +12,15 @@ The demo makes no network calls. To use live listings, copy [the example configu
 
 These are application limits. Check your plan for account throughput, remaining searches and costs. The app cannot measure your billing balance. Use **Search and compare** for an ordinary search. **Refresh prices** sends `refresh: true` and requests `no_cache=true` for every leg and hotel page. This can consume quota even for unchanged inputs. See the provider's [flight](https://serpapi.com/google-flights-api) and [hotel](https://serpapi.com/google-hotels-api) cache controls and [terms](https://serpapi.com/legal).
 
-## Per-search provider budget
+## Flexible trips
+
+Use `POST /api/plan` with the live search body to preview without a key or provider calls. The server recomputes the plan on `POST /api/search`. Supply up to three comma-separated airport codes per side. A single code stays exact. City aliases default to their primary airport. Set `origin_metro` and/or `destination_metro` to true to include nearby airports in Dallas, New York or Tokyo. Returns reverse the same airports. Mixed-airport returns are unsupported and ground transfer costs remain unknown.
+
+Set `flex_days` to 0, 1 or 2. Both dates move together. Original dates come first, then −1, +1, −2, +2 within the window. Within each shift the planner follows origin then destination order. It schedules whole combinations within 15 distinct requests and the shared deadline. Two Dallas airports × three New York airports × five date pairs would take 65 first-page requests. The plan admits six original-date routes for 13 calls. Narrow the airports to compare more dates.
+
+Expanded searches use the shared worker pool with no retries, pagination, cross-search sharing or local retention. Identical hotel requests within the search reuse one response, including failures. The grid reports attempted and priced combinations, missing fees, failures, empty and unsearched rows. The selected row minimizes known flight and stay costs among priced rows. If none qualify, show available components without assigning a trip price. Hotel check-in follows the shifted departure day, with a warning for a different arrival day.
+
+## Ordinary search budget
 
 Two independent one-way flights and the first hotel page can run concurrently. A single spare request is available for either a dependent hotel page or one retry. HTTP 502, 503 and 504 are eligible after a 250 ms delay if time and budget remain. With a Retry-After header the adapter leaves the retry to a later search. It does not automatically replay timeouts, malformed input, credential errors or [rate limits](https://serpapi.com/api-status-and-error-codes). The four-attempt limit is per lookup, including failures.
 
@@ -26,7 +34,7 @@ Local reuse stores up to 32 sets of normalized, unpriced listings in process mem
 
 ### API and timing
 
-`POST /api/search` supports USD and primary-airport scope. Live responses include `provider_search` with the provider, actual scope, request counts by type, limit, elapsed milliseconds, status, cache state and age in seconds. A hit or shared caller reports zero additional calls. The age measures time since the reused lookup started. Flight availability for a group is unconfirmed because the adapter requests one adult and multiplies the fare.
+`POST /api/search` supports USD. Expanded results add a `matrix` with a zero-based selected row index. Live responses include `provider_search` with the provider, actual scope, request counts by type, limit, elapsed milliseconds, status, cache state and age in seconds. A hit or shared caller reports zero additional calls. The age measures time since the reused lookup started. Flight availability for a group is unconfirmed because the adapter requests one adult and multiplies the fare.
 
 `observed_utc` is local retrieval time. The flight pair uses the later retrieval and retains both leg timestamps. `provider_processed_utc` comes from provider search metadata if available. `quote_utc` remains null because an airline or hotel quote time is unavailable. The browser flags the oldest known listing timestamp as stale after five minutes, an application display threshold independent of local expiry. Missing processing time does not establish freshness. Issuer rates have their own catalog dates.
 

@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from travel.engine import compare, demo_offers, validate
+from travel.matrix import check_arrival, plan, search_matrix
 from travel.providers import ProviderError
 from travel.search import LiveSearch, partial
 
@@ -60,7 +61,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def do_POST(self) -> None:
-        if self.path != "/api/search":
+        if self.path not in ("/api/search", "/api/plan"):
             return self._json(404, {"error": "Not found"})
         details = []
         try:
@@ -73,9 +74,19 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(refresh, bool) or (refresh and query["mode"] != "live"):
                 raise ValueError("Refresh requires a live search and a boolean flag.")
             if query["mode"] == "demo":
+                if self.path == "/api/plan" or any(supplied.get(k) for k in
+                                                   ("flex_days", "origin_metro", "destination_metro")):
+                    raise ValueError("Flexible searches require live mode.")
                 flights, hotels = demo_offers(query)
                 warnings = []
             else:
+                matrix = plan({**supplied, **query})
+                if self.path == "/api/plan":
+                    return self._json(200, matrix)
+                if len(matrix["rows"]) > 1:
+                    return self._json(200, search_matrix(self.searches, query, matrix, refresh=refresh))
+                row = matrix["rows"][0]
+                query.update(origin=row["origin"], destination=row["destination"])
                 listings = self.searches.search(query, refresh=refresh)
                 details = listings.details
                 if listings.error:
@@ -89,6 +100,7 @@ class Handler(BaseHTTPRequestHandler):
             result["partial_results"] = partial(details)
             if query["mode"] == "live":
                 result["provider_search"] = listings.report
+                check_arrival(result)
             return self._json(200, result)
         except ProviderError as exc:
             return self._json(502, {"error": str(exc), "code": exc.code, "warning_details": []})

@@ -20,7 +20,7 @@ CITY_AIRPORTS = {
     "NEW YORK": {"JFK", "LGA", "EWR"}, "TYO": {"HND", "NRT"},
     "TOKYO": {"HND", "NRT"}, "LAS VEGAS": {"LAS"}, "LAS": {"LAS"},
 }
-HOTEL_CITIES = {"JFK": "NYC", "LGA": "NYC", "EWR": "NYC", "NYC": "NYC", "NEW YORK": "NYC",
+HOTEL_CITIES = {"DAL": "DALLAS", "DFW": "DALLAS", "JFK": "NYC", "LGA": "NYC", "EWR": "NYC", "NYC": "NYC", "NEW YORK": "NYC",
                 "HND": "TYO", "NRT": "TYO", "TYO": "TYO", "TOKYO": "TYO", "LAS": "LAS", "LAS VEGAS": "LAS"}
 
 
@@ -32,6 +32,10 @@ def airports(value: str) -> set[str]:
 
 
 def hotel_city(value: str) -> str:
+    if "," in value:
+        cities = {hotel_city(code) for code in airports(value)}
+        if len(cities) == 1:
+            return cities.pop()
     return HOTEL_CITIES.get(value.strip().upper(), value.strip().upper())
 
 
