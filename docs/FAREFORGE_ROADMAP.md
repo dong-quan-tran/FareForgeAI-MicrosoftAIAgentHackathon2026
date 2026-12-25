@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-24 · **Stage** v1.3 in progress · **Next task** FF-09 in progress
+**Last reviewed** 2026-12-24 · **Stage** v1.3 in progress · **Next task** FF-09 in review
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -38,7 +38,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-06 | Standalone product identity and docs | FF-01–05 | [PR #6](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/6) merged, Linux and Windows launch verified, three layouts reviewed |
 | [x] | FF-07 | Accessible comparisons and filters | FF-06 | [PR #7](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/7) merged, [main checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51486750370) |
 | [x] | FF-08 | Provider contracts, budgets and cache | FF-03 | [PR #8](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/8) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51697628945), [provider checks](PROVIDER_INTEGRATION.md#offline-baseline) |
-| [ ] | FF-09 | Flexible dates and airports | FF-02, FF-08 | Bounded search matrix with coverage report |
+| [ ] | FF-09 | Flexible dates and airports | FF-02, FF-08 | [PR #9](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/9) in review, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51698140338) |
 | [ ] | FF-10 | Per-program balances and transfer rules | FF-01 | Catalog and rounding tests |
 | [ ] | FF-11 | Multi-redemption optimizer | FF-10 | Agreement with exhaustive small cases |
 | [ ] | FF-12 | Conversational trip planning | FF-07, FF-09, FF-11 | Grounded multi-turn evaluation |
@@ -345,6 +345,7 @@ The portability script runs all Python tests and rejects any local .env file in 
 | D6 | Treat multi-airport searches, alerts and public hosting as separate cost decisions | Record scope, usage caps and provider terms before enabling them |
 | D7 | Lead with the traveler comparison and link to [project history](PROJECT_HISTORY.md) | Preserve submission paths, credits and links |
 | D8 | Keep the original trip comparison while filtering | Show which picks are hidden and provide a way to restore each list independently |
+| D9 | Keep ordinary lookups at four attempts. Cap expanded searches at 15 first-page requests under one deadline | Covers five date pairs for one route. Revisit after measuring provider latency and account costs |
 
 **Questions for later milestones**
 
@@ -356,6 +357,13 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-24 · FF-09 in review
+
+- [PR #9](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/9) is open on `feat/flexible-airports-dates` from `487ac2f3a26e0e5bb2230b3a0d78c0c5f170f2c4` at [76c6663c155934daede75562717a12d7aa44df93](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/commit/76c6663c155934daede75562717a12d7aa44df93). All 11 remote files matched the tested copies. The tracker stays unchecked until integration.
+- Local checks passed with 104 offline tests, 13 Chromium tests, JavaScript syntax and whitespace checks. [GitHub Actions](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51698140338) passed on Python 3.10 and 3.13, Chromium and Windows.
+- The mocked DAL trip beat DFW at $200 with the March 12–16 stay. Dallas to New York across five date pairs projected 65 requests. Six original-date routes used 13 requests and 24 combinations remained unsearched. Narrow airport coverage to compare more dates. Ground transfers remain unknown. Returns use the same airports. No paid queries, live prices or current transfer rates were verified.
+- **Resume here** — check PR #9 feedback and current checks. Review the scheduling order in `starter_app/travel/matrix.py` and the coverage display before merging. After integration verify main, mark FF-09 complete and close the v1.3 roadmap milestone. Start FF-10 with Chase and Amex transfer evidence, a dated fallback and mocked rate-change, stale-feed and outage tests.
 
 ### 2026-12-24 · FF-08 merged, FF-09 started
 
