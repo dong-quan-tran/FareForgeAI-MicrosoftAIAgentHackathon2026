@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-23 · **Stage** v1.2 complete · **Next task** FF-08 in review
+**Last reviewed** 2026-12-24 · **Stage** v1.3 in progress · **Next task** FF-09 in progress
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -8,7 +8,7 @@
 
 **Primary objective** — let travelers see real-time flight and hotel prices and current points conversion rates side by side. Show the source, effective date when available, and last retrieval or verification time for each. Let users refresh a search and see which inputs changed. Clearly flag cached, stale, unavailable or estimated values.
 
-**Current coverage** — live listing searches are on demand and providers may cache prices. Chase and Amex transfer ratios come from dated catalogs. A published cents-per-point valuation is an estimate of value, separate from an issuer transfer ratio or an actual award quote. FF-08 and FF-10 track the remaining live data work.
+**Current coverage** — live listing searches are on demand and providers may cache prices. Chase and Amex transfer ratios come from dated catalogs. A published cents-per-point valuation is an estimate of value, separate from an issuer transfer ratio or an actual award quote. FF-08 added refresh and retrieval evidence. FF-10 tracks transfer verification.
 
 Help travelers answer three questions. What will this trip cost for my entire party? Would using my points improve that outcome? What still needs verification before I act?
 
@@ -37,7 +37,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-05 | Continuous integration and browser checks | FF-00 | [PR #5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/5) merged, [all checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51457957763) |
 | [x] | FF-06 | Standalone product identity and docs | FF-01–05 | [PR #6](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/6) merged, Linux and Windows launch verified, three layouts reviewed |
 | [x] | FF-07 | Accessible comparisons and filters | FF-06 | [PR #7](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/7) merged, [main checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51486750370) |
-| [ ] | FF-08 | Provider contracts, budgets and cache | FF-03 | [PR #8](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/8) in review, [provider checks](PROVIDER_INTEGRATION.md#offline-baseline) |
+| [x] | FF-08 | Provider contracts, budgets and cache | FF-03 | [PR #8](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/8) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51697628945), [provider checks](PROVIDER_INTEGRATION.md#offline-baseline) |
 | [ ] | FF-09 | Flexible dates and airports | FF-02, FF-08 | Bounded search matrix with coverage report |
 | [ ] | FF-10 | Per-program balances and transfer rules | FF-01 | Catalog and rounding tests |
 | [ ] | FF-11 | Multi-redemption optimizer | FF-10 | Agreement with exhaustive small cases |
@@ -356,6 +356,11 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-24 · FF-08 merged, FF-09 started
+
+- Reviewed the provider budget, cache isolation and refresh handling. [PR #8](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/8) merged at `9e1205fa3943af8e215cde25a84e448de0c3af10` after green CI and 98 local tests. [Main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51697628945).
+- Continue FF-09 on `feat/flexible-airports-dates`. Verify a cheaper DAL trip wins against DFW with matching hotel dates, then check the preview, limits and incomplete coverage. Use mock listings only.
 
 ### 2026-12-23 · FF-08 — Live search boundaries and freshness
 
