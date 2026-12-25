@@ -79,6 +79,8 @@ def validate(request: dict[str, Any]) -> dict[str, Any]:
     mode = str(request.get("mode", "demo")).lower()
     if mode not in {"demo", "live"}:
         raise ValueError("Mode must be demo or live.")
+    if request.get("currency", "USD") != "USD" or request.get("scope", "primary") != "primary":
+        raise ValueError("Only USD and primary airport searches are supported.")
     card_name = str(request.get("card_name", "Illustrative travel card"))[:64]
     multiplier = input_number("card_multiplier", 2)
     cpp = input_number("point_value_cents", 1.25)
@@ -92,7 +94,7 @@ def validate(request: dict[str, Any]) -> dict[str, Any]:
         if key in request and not isinstance(request[key], bool):
             raise ValueError(f"{key} must be true or false.")
     return {"origin": origin, "destination": destination, "depart_date": depart, "return_date": returning,
-            "travelers": travelers, "mode": mode, "card_name": card_name,
+            "travelers": travelers, "mode": mode, "currency": "USD", "scope": "primary", "card_name": card_name,
             "card_multiplier": multiplier, "point_value_cents": cpp, "award_points_balance": points,
             "checked_bag": bool(request.get("checked_bag", False)),
             "carry_on": bool(request.get("carry_on", True))}

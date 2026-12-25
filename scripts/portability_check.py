@@ -10,6 +10,7 @@ required = [
     "00_START_HERE.md", "README.md", "docs/CHALLENGE_BRIEF.md", "docs/JUDGING_RUBRIC.md",
     "docs/PORTABILITY.md", "starter_app/server.py", "starter_app/.env.example",
     "starter_app/travel/engine.py", "starter_app/travel/providers.py",
+    "starter_app/travel/search.py", "starter_app/tests/test_search.py", "starter_app/tests/fixtures/serpapi.json",
     "starter_app/data/sample_offers.json", "starter_app/web/index.html", "starter_app/web/app.js",
     "skills/travel-deal-auditor/SKILL.md", "evaluation/test_scenarios.json",
     "submission_templates/TEAM_SUBMISSION.md",

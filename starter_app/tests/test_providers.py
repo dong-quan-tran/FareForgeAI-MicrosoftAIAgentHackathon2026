@@ -42,7 +42,7 @@ def live_query(travelers=1):
 
 
 def fake_provider(flights=None, hotels=None, flight_error=None, hotel_error=None):
-    def respond(params, key):
+    def respond(params, key, **kwargs):
         if params["engine"] == "google_flights":
             if flight_error:
                 raise ValueError(flight_error)
@@ -64,6 +64,19 @@ class ProvidersTests(unittest.TestCase):
         defaults.update(kwargs)
         with patch("travel.providers._request", side_effect=fake_provider(**defaults)):
             return live_offers(live_query(travelers))
+
+    def test_budget_refuses_a_fifth_attempt_before_transport(self):
+        budget = providers.SearchBudget()
+        with patch("travel.providers._request", side_effect=[TimeoutError(), {}, {}, {}]) as request:
+            with self.assertRaises(providers.ProviderError):
+                budget.fetch({"engine": "google_flights"}, "fake")
+            for _ in range(3):
+                budget.fetch({"engine": "google_hotels"}, "fake")
+            with self.assertRaises(providers.ProviderError) as error:
+                budget.fetch({"engine": "google_hotels"}, "fake")
+            self.assertEqual(error.exception.code, "request_limit")
+            self.assertEqual(request.call_count, 4)
+            self.assertEqual(budget.request_count, 4)
 
     def test_parse_flight_result(self):
         result = _flight_leg_fares({"best_flights": [{"price": 200, "flights": []}, {"price": 0}],
@@ -168,7 +181,7 @@ class ProvidersTests(unittest.TestCase):
         page2 = {"properties": [{"name": f"Westin Test {i}", "total_rate": {"extracted_lowest": 900 + i}} for i in range(6)],
                  "serpapi_pagination": {"next_page_token": "tok2"}}
         calls = []
-        def respond(params, key):
+        def respond(params, key, **kwargs):
             if params["engine"] == "google_flights":
                 return {"DFW": FLIGHT_OUT, "JFK": FLIGHT_BACK}[params["departure_id"]]
             calls.append(params.get("next_page_token"))
@@ -324,7 +337,7 @@ class ProvidersTests(unittest.TestCase):
         token = {"next_page_token": "same"}
         pages = [{"properties": [prop], "serpapi_pagination": token} for prop in HOTELS["properties"][:2]]
         with patch("travel.providers._request", side_effect=[FLIGHT_OUT, FLIGHT_BACK, *pages]) as req, \
-                patch("travel.providers._now_utc", side_effect=["flight", "first", "second"]):
+                patch("travel.providers._now_utc", side_effect=["early", "flight", "first", "second"]):
             flights, hotels, _ = live_offers(live_query())
         self.assertEqual(req.call_count, 4)
         self.assertEqual(flights[0]["observed_utc"], "flight")

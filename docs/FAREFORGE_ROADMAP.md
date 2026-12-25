@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-23 · **Stage** v1.2 in progress · **Next task** FF-07 in review
+**Last reviewed** 2026-12-23 · **Stage** v1.2 complete · **Next task** FF-08 in review
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -14,7 +14,7 @@ Help travelers answer three questions. What will this trip cost for my entire pa
 
 The first release should earn trust on a small set of searches. A traveler should be able to reproduce the arithmetic, see which listings were considered, and distinguish an award quote from an estimate derived from a cash price. Wider coverage and conversational search come after those guarantees hold.
 
-**Next deliverable** — make the comparison accessible and keep results tied to the submitted trip. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
+**Next deliverable** — bound live request costs and distinguish listing retrieval time from price freshness. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
 
 ### Resume here at the beginning of each session
 
@@ -36,8 +36,8 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-04 | Consistent trip presets | FF-00 | [PR #4](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/4) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51440155816) |
 | [x] | FF-05 | Continuous integration and browser checks | FF-00 | [PR #5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/5) merged, [all checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51457957763) |
 | [x] | FF-06 | Standalone product identity and docs | FF-01–05 | [PR #6](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/6) merged, Linux and Windows launch verified, three layouts reviewed |
-| [ ] | FF-07 | Accessible comparisons and filters | FF-06 | [PR #7](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/7) in review, keyboard and zoom checks passed |
-| [ ] | FF-08 | Provider contracts, budgets and cache | FF-03 | Fake-clock and request-count tests |
+| [x] | FF-07 | Accessible comparisons and filters | FF-06 | [PR #7](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/7) merged, [main checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51486750370) |
+| [ ] | FF-08 | Provider contracts, budgets and cache | FF-03 | [PR #8](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/8) in review, [provider checks](PROVIDER_INTEGRATION.md#offline-baseline) |
 | [ ] | FF-09 | Flexible dates and airports | FF-02, FF-08 | Bounded search matrix with coverage report |
 | [ ] | FF-10 | Per-program balances and transfer rules | FF-01 | Catalog and rounding tests |
 | [ ] | FF-11 | Multi-redemption optimizer | FF-10 | Agreement with exhaustive small cases |
@@ -348,7 +348,7 @@ The portability script runs all Python tests and rejects any local .env file in 
 
 **Questions for later milestones**
 
-- Before FF-08, determine allowed caching, request quotas and latency goals from the selected provider and deployment budget. Measure a baseline before promising a speedup.
+- Before deployment, verify account-specific storage permission, quotas and measured provider latency. Local reuse defaults to off.
 - Before FF-10, choose supported wallet programs and a catalog maintenance owner. Start with existing tables and avoid claims about current ratios without verification.
 - Before FF-12, agree on model provider, budget and data sent externally. Build the test harness with a fake model first.
 - Before FF-13, choose a host and decide whether public live searches are funded. Default to a demo-only public experience until that decision.
@@ -356,6 +356,19 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-23 · FF-08 — Live search boundaries and freshness
+
+- Continued [PR #8](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/8) on `feat/provider-request-budget` at `1903133d5f5bb4be4ef8155e0d507d3cc843e318`. Added bounded concurrent lookups, a shared deadline and fourth attempt, coalescing, optional local reuse, explicit refresh and timestamp evidence.
+- The [first integrated checks](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51497130458) passed. Additional local cases cover recovery, expiry, refresh races, rate limits, deadline handling and sanitized examples. No provider credentials or paid searches were used. Account limits and real-world performance remain unverified.
+- Check the latest CI and feedback before merge. Once main passes, update the tracker and start FF-09 with a bounded search matrix.
+
+### 2026-12-23 · FF-08 — Provider request budget and baseline
+
+- [PR #7](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/7) merged at `f9ee5a94ff201ab40ce90884cb2cdad6204b26ba` and main passed all four jobs. Started `feat/provider-request-budget` from that commit.
+- Added a shared limit of four provider attempts per live search, including pagination and failures. The API reports request counts, elapsed time and retrieval status. Demo pricing and existing partial-result behavior are unchanged.
+- The new HTTP baseline failed before implementation. All 87 local tests passed afterward. Five synthetic scenarios exercise the serial adapter, including a second-page timeout that retains the first page. No live calls or account-specific quota assumptions.
+- Next, decide the end-to-end deadline and permitted response reuse before adding concurrency, retries, refresh controls or caching. Preserve the four-attempt ceiling and make budget reservation atomic before introducing workers.
 
 ### 2026-12-23 · FF-07 — Comparison, filters and evidence
 

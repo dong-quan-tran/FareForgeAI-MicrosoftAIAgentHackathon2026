@@ -6,12 +6,18 @@ import unittest
 from http.server import ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from server import Handler
+from server import Handler, LiveSearch
 
 
 class ServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # Ordered response scripts use a single worker. Parallelism is tested in test_search.
+        service = LiveSearch(workers=1)
+        cls.addClassCleanup(service.close)
+        service_patch = patch.object(Handler, "searches", service)
+        service_patch.start()
+        cls.addClassCleanup(service_patch.stop)
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -38,6 +44,7 @@ class ServerTests(unittest.TestCase):
         req = Request(self.base + "/api/search", data=body, headers={"Content-Type":"application/json"}, method="POST")
         with urlopen(req, timeout=5) as resp:
             result = json.load(resp)
+        self.assertNotIn("provider_search", result)
         self.assertGreaterEqual(len(result["flights"]), 2)
         self.assertIsNotNone(result["summary"]["modeled_trip_cash_usd"])
 
@@ -53,8 +60,55 @@ class ServerTests(unittest.TestCase):
             except HTTPError as exc:
                 return exc.code, json.load(exc)
 
+    def test_provider_search_baseline(self):
+        leg = {"best_flights": [{"price": 100}]}
+        hotel = {"properties": [{"name": "Example", "total_rate": {"extracted_lowest": 300}}]}
+        first = {**hotel, "serpapi_pagination": {"next_page_token": "private-token"}}
+        cases = (
+            ("ordinary", [leg, leg, hotel], 200, "complete", 3),
+            ("paginated", [leg, leg, first, hotel], 200, "complete", 4),
+            ("page timeout", [leg, leg, first, TimeoutError("private")], 200, "partial", 4),
+            ("empty", [{}, {}, {}], 200, "empty", 3),
+            ("outage", [TimeoutError("private"), {}, {"error": "private"}], 502, "failed", 3),
+        )
+        for name, responses, status, outcome, calls in cases:
+            with self.subTest(name=name):
+                elapsed = 0
+                pending = iter(responses)
+
+                def respond(params, key, **kwargs):
+                    nonlocal elapsed
+                    elapsed += 0.125
+                    response = next(pending)
+                    if isinstance(response, Exception):
+                        raise response
+                    return response
+
+                with patch.object(Handler.searches, "clock", side_effect=lambda: elapsed):
+                    code, result = self.live_search(respond)
+                self.assertEqual(code, status)
+                report = result["provider_search"]
+                self.assertEqual(report["scope"]["origin"], "DFW")
+                self.assertEqual(report["scope"]["hotel_adults"], 1)
+                self.assertEqual(report["cache"], "miss")
+                self.assertEqual({k: v for k, v in report.items() if k not in {"scope", "cache", "age_seconds"}}, {
+                    "provider": "SerpApi", "status": outcome, "request_count": calls,
+                    "request_limit": 4, "elapsed_ms": 125 * calls,
+                    "flight_requests": 2,
+                    "hotel_requests": 2 if calls == 4 else 1,
+                })
+                self.assertNotIn("private", json.dumps(result))
+                if name == "page timeout":
+                    self.assertEqual(result["hotels"][0]["total_cash_usd"], 300)
+
+    def test_unsupported_scope_and_invalid_refresh_cost_nothing(self):
+        for change in ({"currency": "EUR"}, {"scope": "all"}, {"refresh": "false"},
+                       {"mode": "demo", "refresh": True}):
+            with self.subTest(change=change):
+                self.assertEqual(self.live_search([], **change)[0], 400)
+
     def test_live_failure_is_distinct_from_invalid_input_and_empty_results(self):
-        status, result = self.live_search([TimeoutError("private"), {"error": "private"}])
+        status, result = self.live_search([TimeoutError("private"), {}, {"error": "private"}])
         self.assertEqual(status, 502)
         self.assertNotIn("private", str(result))
         self.assertEqual(result["warning_details"][0]["code"], "provider_timeout")

@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import json
 import os
+import time
+from time import monotonic
+from concurrent.futures import TimeoutError as FutureTimeout
+from threading import Lock
 from datetime import date, datetime, timezone
 from heapq import nsmallest
 from typing import NamedTuple
 from http.client import HTTPException
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urlencode, urlsplit
 from urllib.request import Request, urlopen
 from .engine import airports, hotel_city, number
@@ -27,10 +31,10 @@ HOTEL_SOURCE = "Google Hotels search via SerpApi"
 LIVE_STATUS = "LIVE SEARCH ESTIMATE / NOT CHECKOUT VERIFIED"
 
 
-def _request(params: dict, key: str) -> dict:
+def _request(params: dict, key: str, *, timeout=20) -> dict:
     url = ENDPOINT + "?" + urlencode({**params, "api_key": key})
     request = Request(url, headers={"User-Agent": "HackathonTravelAgent/1.0"})
-    with urlopen(request, timeout=30) as response:
+    with urlopen(request, timeout=timeout) as response:
         return json.load(response)
 
 
@@ -42,9 +46,16 @@ class ProviderError(ValueError):
         super().__init__(message)
 
 
-def _fetch(params: dict, key: str) -> dict:
+def _fetch(params: dict, key: str, *, timeout=20) -> dict:
     try:
-        payload = _request(params, key)
+        payload = _request(params, key, timeout=timeout)
+    except HTTPError as exc:
+        exc.close()
+        if exc.code == 429:
+            raise ProviderError("rate_limited", "Provider quota or rate limit reached.") from exc
+        if exc.code in (502, 503, 504) and not (exc.headers and "Retry-After" in exc.headers):
+            raise ProviderError("transient", "The provider is temporarily unavailable.") from exc
+        raise ProviderError("provider_rejected", "The provider rejected this search.") from exc
     except (OSError, HTTPException) as exc:
         reason = exc.reason if isinstance(exc, URLError) else exc
         if isinstance(reason, TimeoutError):
@@ -61,6 +72,105 @@ def _fetch(params: dict, key: str) -> dict:
     if payload and not any(f in payload for f in fields) and "search_metadata" not in payload:
         raise ProviderError("invalid_response", "The provider omitted the listing data.")
     return payload
+
+
+class SearchBudget:
+    """One deadline and four attempts, including any retry or second page."""
+
+    limit = 4
+
+    def __init__(self, *, pool=None, refresh=False, deadline=20, clock=monotonic, sleep=time.sleep):
+        self.pool = pool
+        self.refresh = refresh
+        self.clock, self.sleep = clock, sleep
+        self.end = clock() + deadline
+        self.lock = Lock()
+        self.flight_requests = self.hotel_requests = 0
+        self.extra_used = False
+        self.closed = False
+        self.jobs = []
+
+    @property
+    def request_count(self):
+        return self.flight_requests + self.hotel_requests
+
+    def remaining(self):
+        return max(0, self.end - self.clock())
+
+    def _attempt(self, params, key, extra=False):
+        with self.lock:
+            remaining = self.remaining()
+            if self.closed or not remaining:
+                raise ProviderError("provider_timeout", "The search deadline expired.")
+            # Reserve three initial attempts even if a worker fails immediately.
+            if self.request_count >= self.limit or (extra and self.extra_used):
+                raise ProviderError("request_limit", "The search reached its provider request limit.")
+            self.extra_used |= extra
+            if params["engine"] == "google_flights":
+                self.flight_requests += 1
+            else:
+                self.hotel_requests += 1
+        payload = _fetch(params, key, timeout=remaining)
+        if not self.remaining():
+            raise ProviderError("provider_timeout", "The search deadline expired.")
+        return {**payload, "_retrieved": _now_utc()}
+
+    def fetch(self, params, key):
+        if self.refresh:
+            params = {**params, "no_cache": "true"}
+        try:
+            return self._attempt(params, key, extra="next_page_token" in params)
+        except ProviderError as exc:
+            if exc.code != "transient" or "next_page_token" in params or self.remaining() <= 0.25:
+                raise
+            with self.lock:
+                if self.closed or self.extra_used:
+                    raise
+            self.sleep(0.25)
+            return self._attempt(params, key, extra=True)
+
+    def submit(self, params, key):
+        # The synchronous path supports deterministic adapter tests and scripts.
+        if self.pool is None:
+            return lambda: self.fetch(params, key)
+        job = self.pool.submit(self.fetch, params, key)
+        self.jobs.append(job)
+
+        def receive():
+            try:
+                return job.result(timeout=self.remaining())
+            except FutureTimeout as exc:
+                job.cancel()
+                raise ProviderError("provider_timeout", "The search deadline expired.") from exc
+        return receive
+
+    def cancel_pending(self):
+        with self.lock:
+            self.closed = True
+        for job in self.jobs:
+            job.cancel()
+
+    def report(self, status: str, elapsed_seconds: float) -> dict:
+        with self.lock:
+            return {
+                "provider": "SerpApi", "status": status,
+                "request_count": self.request_count, "request_limit": self.limit,
+                "flight_requests": self.flight_requests, "hotel_requests": self.hotel_requests,
+                "elapsed_ms": round(elapsed_seconds * 1000),
+            }
+
+
+def _processed(payload):
+    """SerpApi processing time is not the airline or hotel's quote time."""
+    metadata = payload.get("search_metadata")
+    value = metadata.get("processed_at") if isinstance(metadata, dict) else None
+    if not isinstance(value, str):
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace(" UTC", "+00:00").replace("Z", "+00:00"))
+        return stamp.astimezone(timezone.utc).isoformat() if stamp.tzinfo else None
+    except (ValueError, OverflowError):
+        return None
 
 
 def _notice(details: list[dict], component: str, code: str, message: str, **extra) -> str:
@@ -161,10 +271,10 @@ def _flight_combo_data(outbound: dict, inbound: dict, query: dict, origin: str, 
         "fare_label": "Two independent one-way search results; NOT a round-trip bookable quote",
         "price_basis": f"Searched for 1 adult, multiplied by {query['travelers']} traveler(s); party seat availability not confirmed",
         "base_per_traveler_usd": round(out_leg["price_per_adult_usd"] + back_leg["price_per_adult_usd"], 2),
-        "mandatory_per_traveler_usd": 0, "checked_bag_per_traveler_usd": 0,
-        "carry_on_per_traveler_usd": 0, "carry_on_included": None,
+        "mandatory_per_traveler_usd": None, "checked_bag_per_traveler_usd": None,
+        "carry_on_per_traveler_usd": None, "carry_on_included": None,
         "checked_bag_included": None,
-        "award_points_per_traveler": 0, "award_taxes_per_traveler_usd": 0,
+        "award_points_per_traveler": 0, "award_taxes_per_traveler_usd": None,
         "award_program": None, "data_status": LIVE_STATUS,
         "fees_incomplete": True, "checkout_verified": False, "booking_url": None,
         "source_url": out_url,
@@ -205,10 +315,10 @@ def _hotel_data(prop: dict, query: dict, index: int, observed_utc: str | None = 
             "nights": _nights(query) or None,
             "room_type": "Unspecified listing (confirm occupancy and room type)",
             "rate_basis": basis,
-            "stay_rate_usd": total, "mandatory_fees_usd": 0, "refundable": None,
+            "stay_rate_usd": total, "mandatory_fees_usd": None, "refundable": None,
             "stay_rate_before_taxes_usd": before_taxes if 0 < before_taxes <= total else None,
             "max_occupancy": None, "searched_adults": query["travelers"],
-            "award_points_total": 0, "award_taxes_usd": 0,
+            "award_points_total": 0, "award_taxes_usd": None,
             "award_program": None, "data_status": LIVE_STATUS,
             "fees_incomplete": True, "checkout_verified": False, "booking_url": None,
             "source_url": _safe_url(prop.get("link")),
@@ -262,20 +372,31 @@ def _candidate_pairs(outbound: list[_Leg], inbound: list[_Leg]):
             yield out.item, back.item
 
 
-def _live_flights(query: dict, key: str, details: list[dict]) -> tuple[list[dict], list[str]]:
+def flight_params(query):
     origin = _primary_airport(query["origin"])
     destination = _primary_airport(query["destination"])
     common = {"engine": "google_flights", "type": 2, "currency": "USD", "gl": "us", "hl": "en", "adults": 1}
-    outbound = _fetch({**common, "departure_id": origin, "arrival_id": destination,
-                         "outbound_date": query["depart_date"]}, key)
-    inbound = _fetch({**common, "departure_id": destination, "arrival_id": origin,
-                        "outbound_date": query["return_date"]}, key)
-    observed = _now_utc()
+    return (
+        {**common, "departure_id": origin, "arrival_id": destination, "outbound_date": query["depart_date"]},
+        {**common, "departure_id": destination, "arrival_id": origin, "outbound_date": query["return_date"]},
+    )
+
+
+def _live_flights(query, details, outbound, inbound):
+    origin, destination = _primary_airport(query["origin"]), _primary_airport(query["destination"])
+    observed = max(outbound["_retrieved"], inbound["_retrieved"])
     out_url, back_url = _search_url(outbound, "google_flights_url"), _search_url(inbound, "google_flights_url")
     out_prices = _priced_legs(outbound, origin, destination, query["depart_date"], returning=False)
     back_prices = _priced_legs(inbound, destination, origin, query["return_date"], returning=True)
     combos = [_flight_combo_data(o, i, query, origin, destination, index, observed, out_url, back_url)
               for index, (o, i) in enumerate(_candidate_pairs(out_prices, back_prices), 1)]
+    for combo in combos:
+        for leg, payload in zip(combo["legs"], (outbound, inbound)):
+            leg["observed_utc"] = payload["_retrieved"]
+            leg["provider_processed_utc"] = _processed(payload)
+        times = [leg["provider_processed_utc"] for leg in combo["legs"]]
+        combo["provider_processed_utc"] = min(times) if all(times) else None
+        combo["quote_utc"] = None
     flights, compatible = top_compatible_flights(combos)
     notes = []
     skipped = sum(1 for payload in (outbound, inbound) for field in ("best_flights", "other_flights")
@@ -303,20 +424,23 @@ def _shortlist_note(kind: str, shown: int, total: int, compatible: int, how: str
     return note
 
 
-def _live_hotels(query: dict, key: str, details: list[dict]) -> tuple[list[dict], list[str]]:
+def hotel_params(query):
     city = hotel_city(query["destination"])
     hotel_query = HOTEL_SEARCH_NAMES.get(city, query["destination"] + " hotels")
-    params = {"engine": "google_hotels", "q": hotel_query, "gl": "us", "hl": "en",
+    return {"engine": "google_hotels", "q": hotel_query, "gl": "us", "hl": "en",
               "currency": "USD", "check_in_date": query["depart_date"],
               "check_out_date": query["return_date"], "adults": query["travelers"]}
+
+
+def _live_hotels(query, key, details, budget, params, response):
+    hotel_query = params["q"]
     properties: list[dict] = []
     priced: list[dict] = []
     seen = set()
     qualifying = 0
     notes = []
-    response = _fetch(params, key)
     for page in range(2):  # at most one extra page (one more API credit) to find enough card-compatible hotels
-        observed = _now_utc()
+        observed = response["_retrieved"]
         records = response.get("properties", [])
         page_properties = [p for p in records if isinstance(p, dict)]
         if len(page_properties) != len(records):
@@ -334,6 +458,7 @@ def _live_hotels(query: dict, key: str, details: list[dict]) -> tuple[list[dict]
             seen.add(identity)
             properties.append(property_item)
             if hotel:
+                hotel.update(provider_processed_utc=_processed(response), quote_utc=None)
                 priced.append(hotel)
         if page == 1 or qualifying >= TOP_HOTELS:
             break
@@ -347,7 +472,7 @@ def _live_hotels(query: dict, key: str, details: list[dict]) -> tuple[list[dict]
         if not token:
             break
         try:
-            response = _fetch({**params, "next_page_token": token}, key)
+            response = budget.submit({**params, "next_page_token": token}, key)()
         except ProviderError as exc:
             notes.append(_notice(details, "hotels", "partial_page",
                                  f"Only the first page of hotels was retrieved. {exc} More prices may be available.",
@@ -371,17 +496,20 @@ def _live_hotels(query: dict, key: str, details: list[dict]) -> tuple[list[dict]
     return hotels, notes
 
 
-def live_offers(query: dict, *, warning_details: list[dict] | None = None) -> tuple[list[dict], list[dict], list[str]]:
+def live_offers(query: dict, *, budget: SearchBudget | None = None,
+                warning_details: list[dict] | None = None) -> tuple[list[dict], list[dict], list[str]]:
     key = os.environ.get("SERPAPI_KEY", "").strip()
     if not key:
         raise ValueError("Live mode requires SERPAPI_KEY. Copy .env.example to .env and provide your own key, or use Demo mode.")
+    if budget is None:
+        budget = SearchBudget()
     details = warning_details if warning_details is not None else []
     notes: list[str] = []
     errors = []
 
     def search(component, fetch):
         try:
-            offers, messages = fetch(query, key, details)
+            offers, messages = fetch()
             notes.extend(messages)
             return offers
         except ProviderError as exc:
@@ -391,8 +519,14 @@ def live_offers(query: dict, *, warning_details: list[dict] | None = None) -> tu
                                  "Demo prices were NOT substituted."))
             return []
 
-    flights = search("flight", _live_flights)
-    hotels = search("hotel", _live_hotels)
+    out, back = (budget.submit(params, key) for params in flight_params(query))
+    params = hotel_params(query)
+    first = budget.submit(params, key)
+    try:
+        flights = search("flight", lambda: _live_flights(query, details, out(), back()))
+        hotels = search("hotel", lambda: _live_hotels(query, key, details, budget, params, first()))
+    finally:
+        budget.cancel_pending()
     if len(errors) == 2:
         raise ProviderError("upstream_failure", "Live search failed for " + " and ".join(errors))
     warnings = notes + [

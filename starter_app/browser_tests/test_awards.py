@@ -10,7 +10,7 @@ from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
 
-from server import Handler
+from server import Handler, LiveSearch
 from travel.engine import demo_offers
 
 
@@ -21,6 +21,11 @@ class AwardBrowserTests(unittest.TestCase):
         env = patch.dict(os.environ, {"SERPAPI_KEY": ""})
         env.start()
         cls.addClassCleanup(env.stop)
+        service = LiveSearch(workers=1)
+        cls.addClassCleanup(service.close)
+        service_patch = patch.object(Handler, "searches", service)
+        service_patch.start()
+        cls.addClassCleanup(service_patch.stop)
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         cls.addClassCleanup(server.server_close)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -222,7 +227,7 @@ class AwardBrowserTests(unittest.TestCase):
                         expect(box).to_contain_text(f"Selected bags: ${fee}.00")
 
     def test_live_cash_badges_survive_points_sort(self):
-        def provider(params, key):
+        def provider(params, key, **kwargs):
             if params["engine"] == "google_hotels":
                 return {"properties": [
                     {"name": f"Hilton {i}", "total_rate": {"extracted_lowest": 200 + i}}
@@ -267,7 +272,7 @@ class AwardBrowserTests(unittest.TestCase):
                 with patch.dict(os.environ, {"SERPAPI_KEY": "fake"}), patch(
                     "travel.providers._request", side_effect=[
                         {"best_flights": [{"price": 50}]}, {"best_flights": [{"price": 100}]},
-                        first, TimeoutError("private"), TimeoutError("private"), {"error": "private"},
+                        first, TimeoutError("private"), TimeoutError("private"), {}, {"error": "private"},
                         {}, {}, {"properties": []},
                     ]
                 ) as request:
@@ -293,7 +298,7 @@ class AwardBrowserTests(unittest.TestCase):
                     expect(page.locator("#status")).to_contain_text("Search complete")
                     expect(page.locator("#hotels")).to_contain_text("No priced live hotels")
                     expect(page.locator("#results article")).to_have_count(0)
-                    self.assertEqual(request.call_count, 9)
+                    self.assertEqual(request.call_count, 10)
 
     def test_presets_restore_trip_inputs_and_preserve_rewards(self):
         path = Path(__file__).resolve().parents[2] / "evaluation" / "test_scenarios.json"
@@ -306,7 +311,7 @@ class AwardBrowserTests(unittest.TestCase):
         rewards = {"card_name": "Test card", "card_multiplier": 4,
                    "point_value_cents": 1.25, "award_points_balance": 12345}
         for mobile in (False, True):
-            with self.subTest(mobile=mobile), patch("server.live_offers") as live:
+            with self.subTest(mobile=mobile), patch.object(Handler.searches, "search") as live:
                 page = self.open_demo(mobile)
                 expect(page.locator("[data-case]")).to_have_count(len(trips))
                 page.locator("#cardName").fill("Test card")
@@ -453,3 +458,45 @@ class AwardBrowserTests(unittest.TestCase):
             Path(folder).mkdir(parents=True, exist_ok=True)
             page.screenshot(path=Path(folder) / "zoom.png", full_page=True, animations="disabled")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 640)
+
+    def test_live_reprice_refresh_and_stale_evidence(self):
+        service = LiveSearch(ttl=60)
+        self.addCleanup(service.close)
+        page = self.open_demo(True)
+        expect(page.locator("#refreshPrices")).to_be_hidden()
+        page.locator("#mode").select_option("live")
+        expect(page.locator("#refreshPrices")).to_be_visible()
+
+        def respond(params, key, **kwargs):
+            metadata = {"processed_at": "2020-01-01 10:00:00 UTC"}
+            if params["engine"] == "google_hotels":
+                rate = 200 if "no_cache" in params else 100
+                return {"properties": [{"name": "Example", "total_rate": {"extracted_lowest": rate}}],
+                        "search_metadata": metadata}
+            return {"best_flights": [{"price": 80}], "search_metadata": metadata}
+
+        with patch.object(Handler, "searches", service), patch.dict(os.environ, SERPAPI_KEY="fake"), \
+                patch("travel.providers._request", side_effect=respond) as calls:
+            self.search(page)
+            expect(page.locator("#providerInfo")).to_contain_text("SerpApi · 3 of 4")
+            expect(page.locator("#hotels")).to_contain_text("Stale")
+            expect(page.locator("#hotels details")).to_contain_text("$95.50 estimated cost")
+            expect(page.locator("#recommendations")).to_contain_text("$260.00")
+            page.locator("#pointValue").fill("2")
+            self.search(page)
+            expect(page.locator("#providerInfo")).to_contain_text("Local cache · SerpApi · 0 of 4")
+            expect(page.locator("#hotels details")).to_contain_text("$94.00 estimated cost")
+            self.assertEqual(calls.call_count, 3)
+            with page.expect_response(self.origin + "/api/search") as response:
+                page.locator("#refreshPrices").click()
+            self.assertTrue(response.value.request.post_data_json["refresh"])
+            expect(page.locator("#recommendations")).to_contain_text("$360.00")
+            expect(page.locator("#providerInfo")).to_contain_text("Refresh requested")
+            self.assertEqual(calls.call_count, 6)
+            self.assertTrue(all(call.args[0].get("no_cache") == "true" for call in calls.call_args_list[3:]))
+            page.locator("#hotels summary").click()
+            expect(page.locator("#hotels details")).to_contain_text("2020")
+            expect(page.locator("#hotels details")).to_contain_text("Quote time")
+            page.locator('[data-case="nyc"]').click()
+            expect(page.locator("#refreshPrices")).to_be_hidden()
+            expect(page.locator("#providerInfo")).to_be_empty()
