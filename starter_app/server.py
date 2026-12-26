@@ -10,6 +10,7 @@ from urllib.parse import unquote, urlsplit
 from travel.engine import compare, demo_offers, validate
 from travel.matrix import check_arrival, plan, search_matrix
 from travel.providers import ProviderError
+from travel import rates
 from travel.search import LiveSearch, partial
 
 ROOT = Path(__file__).resolve().parent
@@ -26,7 +27,7 @@ def load_local_env() -> None:
             continue
         key, value = line.split("=", 1)
         key = key.strip()
-        if key in {"SERPAPI_KEY", "PORT", "FAREFORGE_CACHE_SECONDS", "FAREFORGE_WORKERS", "FAREFORGE_DEADLINE"} and key not in os.environ:
+        if key in {"FAREFORGE_RATE_FILE", "SERPAPI_KEY", "PORT", "FAREFORGE_CACHE_SECONDS", "FAREFORGE_WORKERS", "FAREFORGE_DEADLINE"} and key not in os.environ:
             os.environ[key] = value.strip().strip("\"'")
 
 
@@ -61,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def do_POST(self) -> None:
-        if self.path not in ("/api/search", "/api/plan"):
+        if self.path not in ("/api/search", "/api/plan", "/api/transfers"):
             return self._json(404, {"error": "Not found"})
         details = []
         try:
@@ -69,6 +70,9 @@ class Handler(BaseHTTPRequestHandler):
             if length <= 0 or length > 20000:
                 raise ValueError("Invalid request size")
             supplied = json.loads(self.rfile.read(length).decode("utf-8"))
+            if self.path == "/api/transfers":
+                with rates.snapshot():
+                    return self._json(200, rates.refresh(supplied))
             query = validate(supplied)
             refresh = supplied.get("refresh", False)
             if not isinstance(refresh, bool) or (refresh and query["mode"] != "live"):
@@ -84,7 +88,8 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path == "/api/plan":
                     return self._json(200, matrix)
                 if len(matrix["rows"]) > 1:
-                    return self._json(200, search_matrix(self.searches, query, matrix, refresh=refresh))
+                    with rates.snapshot():
+                        return self._json(200, search_matrix(self.searches, query, matrix, refresh=refresh))
                 row = matrix["rows"][0]
                 query.update(origin=row["origin"], destination=row["destination"])
                 listings = self.searches.search(query, refresh=refresh)
@@ -95,7 +100,8 @@ class Handler(BaseHTTPRequestHandler):
                         "provider_search": listings.report,
                     })
                 flights, hotels, warnings = listings.flights, listings.hotels, listings.warnings
-            result = compare(query, flights, hotels, warnings)
+            with rates.snapshot():
+                result = compare(query, flights, hotels, warnings)
             result["warning_details"] = details
             result["partial_results"] = partial(details)
             if query["mode"] == "live":

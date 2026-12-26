@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-24 · **Stage** v1.3 in progress · **Next task** FF-09 in review
+**Last reviewed** 2026-12-25 · **Stage** v1.3 complete, v1.4 in progress · **Next task** FF-10
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -8,7 +8,7 @@
 
 **Primary objective** — let travelers see real-time flight and hotel prices and current points conversion rates side by side. Show the source, effective date when available, and last retrieval or verification time for each. Let users refresh a search and see which inputs changed. Clearly flag cached, stale, unavailable or estimated values.
 
-**Current coverage** — live listing searches are on demand and providers may cache prices. Chase and Amex transfer ratios come from dated catalogs. A published cents-per-point valuation is an estimate of value, separate from an issuer transfer ratio or an actual award quote. FF-08 added refresh and retrieval evidence. FF-10 tracks transfer verification.
+**Current coverage** — live listing searches are on demand and providers may cache prices. Chase and Amex transfer ratios use a configured export or dated fallback catalogs. A published cents-per-point valuation is an estimate of value, separate from an issuer transfer ratio or an actual award quote. FF-08 added refresh and retrieval evidence. FF-10 tracks transfer verification.
 
 Help travelers answer three questions. What will this trip cost for my entire party? Would using my points improve that outcome? What still needs verification before I act?
 
@@ -38,8 +38,8 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-06 | Standalone product identity and docs | FF-01–05 | [PR #6](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/6) merged, Linux and Windows launch verified, three layouts reviewed |
 | [x] | FF-07 | Accessible comparisons and filters | FF-06 | [PR #7](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/7) merged, [main checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51486750370) |
 | [x] | FF-08 | Provider contracts, budgets and cache | FF-03 | [PR #8](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/8) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51697628945), [provider checks](PROVIDER_INTEGRATION.md#offline-baseline) |
-| [ ] | FF-09 | Flexible dates and airports | FF-02, FF-08 | [PR #9](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/9) in review, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51698140338) |
-| [ ] | FF-10 | Per-program balances and transfer rules | FF-01 | Catalog and rounding tests |
+| [x] | FF-09 | Flexible dates and airports | FF-02, FF-08 | [PR #9](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/9) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51876261229) |
+| [ ] | FF-10 | Per-program balances and transfer rules | FF-01 | Wallet and rate refresh tested locally. Authorized export pending |
 | [ ] | FF-11 | Multi-redemption optimizer | FF-10 | Agreement with exhaustive small cases |
 | [ ] | FF-12 | Conversational trip planning | FF-07, FF-09, FF-11 | Grounded multi-turn evaluation |
 | [ ] | FF-13 | Deployment readiness | FF-05, FF-08 | Staging smoke test and rollback drill |
@@ -218,7 +218,7 @@ Use the three concrete evaluation cases as the reference. Keep the judge placeho
 - Replace the single illustrative balance with optional in-memory entries by issuer or program. Start with the existing Chase and Amex tables. Keep a clearly labeled legacy demo mode. Expand to other issuers only with dated, reviewed data.
 - Separate earn rate, personal opportunity cost, published valuation, transfer ratio, minimum, increment, bonus validity and available balance. Do not treat the free-text card name as evidence of eligibility.
 - Store source URL, effective date and last review date for catalog entries. Flag stale or missing evidence. Document how to update ratios and handle temporary promotions. Keep expired bonuses out of normal calculations.
-- Evaluate actual rounded transfer amounts. The current program chooser compares raw costs before final transfer rounding. Add a synthetic case where minima or increments reverse the preference. Aggregate eligible transfers to the same destination before rounding.
+- Evaluate actual rounded transfer amounts. Add a synthetic case where minima or increments reverse the preference. Aggregate eligible transfers to the same destination before rounding.
 - For multi-carrier itineraries, inspect each relevant segment. The first named carrier alone cannot establish partner coverage. Mark ambiguous cases as unverified and keep cash results available.
 
 **Acceptance** — test exact and one-point-short balances, 1:1, 1:2 and 5:4 conversions, minimums, stepped transfers, shared destinations, an expired bonus, an unknown issuer and a segment with no compatible program. A $0 unknown placeholder must not produce a free redemption.
@@ -346,11 +346,12 @@ The portability script runs all Python tests and rejects any local .env file in 
 | D7 | Lead with the traveler comparison and link to [project history](PROJECT_HISTORY.md) | Preserve submission paths, credits and links |
 | D8 | Keep the original trip comparison while filtering | Show which picks are hidden and provide a way to restore each list independently |
 | D9 | Keep ordinary lookups at four attempts. Cap expanded searches at 15 first-page requests under one deadline | Covers five date pairs for one route. Revisit after measuring provider latency and account costs |
+| D10 | Compare rounded totals after grouping legs by destination. Prefer direct bookings on ties | Revisit exhaustive comparisons before expanding beyond two legs |
 
 **Questions for later milestones**
 
 - Before deployment, verify account-specific storage permission, quotas and measured provider latency. Local reuse defaults to off.
-- Before FF-10, choose supported wallet programs and a catalog maintenance owner. Start with existing tables and avoid claims about current ratios without verification.
+- Assign a catalog maintenance owner and confirm an authorized export for Chase and Amex before claiming current rates.
 - Before FF-12, agree on model provider, budget and data sent externally. Build the test harness with a fake model first.
 - Before FF-13, choose a host and decide whether public live searches are funded. Default to a demo-only public experience until that decision.
 
@@ -358,10 +359,16 @@ The portability script runs all Python tests and rejects any local .env file in 
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
 
+### 2026-12-25 · FF-10 local implementation
+
+- Started `feat/ff10-rounded-transfers` from main snapshot `846d573ce5b40bf7afb04f5e500f9a8a4dc91181` after PR #9 merged.
+- A 5,000-point minimum now loses to a 2,000-point alternative. Two legs can share one transfer. Mixed carriers require a shared program. The wallet checks issuer and destination balances separately.
+- 116 Python tests and 14 Chromium tests passed locally. Checks covered changed rates, stale data, outages, expired bonuses, exact balances and one-point shortfalls. See [feed setup](PROVIDER_INTEGRATION.md#transfer-rates-and-wallet). An authorized production export is still needed to verify current terms. CI pending.
+
 ### 2026-12-24 · FF-09 in review
 
 - [PR #9](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/9) is open on `feat/flexible-airports-dates` from `487ac2f3a26e0e5bb2230b3a0d78c0c5f170f2c4` at [76c6663c155934daede75562717a12d7aa44df93](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/commit/76c6663c155934daede75562717a12d7aa44df93). All 11 remote files matched the tested copies. The tracker stays unchecked until integration.
-- Local checks passed with 104 offline tests, 13 Chromium tests, JavaScript syntax and whitespace checks. [GitHub Actions](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51698140338) passed on Python 3.10 and 3.13, Chromium and Windows.
+- Local checks passed with 104 offline tests, 13 Chromium tests, JavaScript syntax and whitespace checks. [GitHub Actions](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51876261229) passed on Python 3.10 and 3.13, Chromium and Windows.
 - The mocked DAL trip beat DFW at $200 with the March 12–16 stay. Dallas to New York across five date pairs projected 65 requests. Six original-date routes used 13 requests and 24 combinations remained unsearched. Narrow airport coverage to compare more dates. Ground transfers remain unknown. Returns use the same airports. No paid queries, live prices or current transfer rates were verified.
 - **Resume here** — check PR #9 feedback and current checks. Review the scheduling order in `starter_app/travel/matrix.py` and the coverage display before merging. After integration verify main, mark FF-09 complete and close the v1.3 roadmap milestone. Start FF-10 with Chase and Amex transfer evidence, a dated fallback and mocked rate-change, stale-feed and outage tests.
 

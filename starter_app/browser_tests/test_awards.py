@@ -18,7 +18,7 @@ class AwardBrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         # Do not load a local .env or allow paid searches during tests.
-        env = patch.dict(os.environ, {"SERPAPI_KEY": ""})
+        env = patch.dict(os.environ, {"SERPAPI_KEY": "", "FAREFORGE_RATE_FILE": ""})
         env.start()
         cls.addClassCleanup(env.stop)
         service = LiveSearch(workers=1)
@@ -87,6 +87,55 @@ class AwardBrowserTests(unittest.TestCase):
             page.locator("#searchButton").click()
         self.assertEqual(result.value.status, 200)
         expect(page.locator("#results")).to_have_attribute("aria-busy", "false")
+
+    def test_transfer_wallet_and_independent_refresh(self):
+        from datetime import datetime, timezone
+
+        def provider(params, key, **kwargs):
+            if params["engine"] == "google_hotels":
+                return {"properties": [{"name": "Hilton Test", "total_rate": {"extracted_lowest": 200}}]}
+            return {"best_flights": [{"price": 50, "flights": [{"airline": "United"}, {}]}]}
+
+        for mobile in (True, False):
+            with self.subTest(mobile=mobile):
+                page = self.open_demo(mobile)
+                expect(page.locator("#wallet")).to_be_hidden()
+                page.locator("#mode").select_option("live")
+                with patch.dict(os.environ, {"SERPAPI_KEY": "fake", "FAREFORGE_RATE_FILE": ""}), patch(
+                    "travel.providers._request", side_effect=provider
+                ) as request:
+                    self.search(page)
+                    expect(page.locator("#flights")).to_contain_text("coverage unverified")
+                    hotel = page.locator("#hotels article")
+                    expect(hotel).to_contain_text("Catalog fallback")
+                    issuer = page.get_by_label("Amex Membership Rewards", exact=True)
+                    issuer.fill("24999")
+                    expect(hotel).to_contain_text("1 issuer point short")
+                    issuer.fill("25000")
+                    expect(hotel).to_contain_text("Issuer balance covers")
+                    program = page.get_by_label("Hilton Honors", exact=True)
+                    program.fill("49999")
+                    expect(hotel).to_contain_text("1 Hilton point short")
+                    program.fill("50000")
+                    expect(hotel).to_contain_text("Program balances cover")
+                    program.fill("")
+                    now = datetime.now(timezone.utc).isoformat()
+                    row = dict(points=1, program_points=1, minimum=1000, increment=1000,
+                               effective_at=now, verified_at=now, source_url="https://example.org")
+                    with patch("travel.rates.read_feed", return_value=({("amex_mr", "hilton"): row}, "missing route")):
+                        with page.expect_response(self.origin + "/api/transfers") as refreshed:
+                            page.locator("#refreshRates").click()
+                        self.assertNotIn("25000", refreshed.value.request.post_data)
+                        expect(hotel).to_contain_text("Reviewed feed")
+                        expect(hotel).to_contain_text("25,000 issuer points short")
+                    page.locator("#refreshRates").click()
+                    expect(hotel).to_contain_text("Catalog fallback")
+                    expect(hotel).to_contain_text("Issuer balance covers")
+                    expect(hotel).to_contain_text("$200.00")
+                    self.assertEqual(request.call_count, 3)
+                    page.locator("#clearWallet").click()
+                    expect(hotel).to_contain_text("Issuer balance unknown")
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
 
     def test_live_matrix_preview_coverage_and_edit(self):
         def provider(params, key, **kwargs):

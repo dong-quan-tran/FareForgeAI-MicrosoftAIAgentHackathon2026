@@ -241,6 +241,8 @@ def _leg_summary(item: dict, direction: str, search_url: str | None = None) -> d
     return {
         "direction": direction,
         "carrier": " / ".join(carriers) or "Unknown airline",
+        "segment_carriers": [s.get("airline") if isinstance(s, dict) else None
+                             for s in (item.get("flights") or [])],
         "flight_numbers": [str(s["flight_number"])[:20] for s in segments if s.get("flight_number")],
         "from": first.get("id"), "to": last.get("id"),
         "depart_time": first.get("time"), "arrive_time": last.get("time"),
@@ -538,6 +540,6 @@ def live_offers(query: dict, *, budget: SearchBudget | None = None,
         "Bag fees are not supplied by this live search. They are shown as Unknown and are NOT included in any price. Do not call this the all-in cheapest price.",
         "Hotel prices are search-listing estimates. Room type, occupancy, cancellation terms and resort/mandatory fees are not confirmed.",
         "Each flight pairing uses the same airports in reverse. Ground transfer costs are unknown and excluded.",
-        "Flight and hotel points shown in live mode are ESTIMATES (cash ÷ published cents-per-point value), not real award prices. Real award inventory, partner-airline awards and transfer bonuses are not checked.",
+        "Flight and hotel points shown in live mode are ESTIMATES (cash ÷ published cents-per-point value), not real award prices. Confirm award space, partner eligibility and any transfer bonus with the program.",
     ]
     return flights, hotels, warnings

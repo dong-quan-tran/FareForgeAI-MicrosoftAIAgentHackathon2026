@@ -19,7 +19,7 @@ const getRequest = () => ({
   travelers:Number(el('travelers').value),mode:el('mode').value,
   checked_bag:el('checkedBag').checked,carry_on:el('carryOn').checked,
   card_name:el('cardName').value,card_multiplier:Number(el('cardMultiplier').value),
-  point_value_cents:Number(el('pointValue').value),award_points_balance:Number(el('pointsBalance').value)
+  point_value_cents:Number(el('pointValue').value),award_points_balance:el('mode').value==='demo'?Number(el('pointsBalance').value):0
 });
 for(const button of document.querySelectorAll('[data-case]')){
   button.addEventListener('click',()=>{
@@ -37,6 +37,8 @@ el('tripForm').addEventListener('submit',event=>{
   doSearch(event.submitter===el('refreshPrices'));
 });
 function refreshControls(){
+  el('pointsBalance').disabled=el('mode').value==='live';
+  el('pointsBalance').closest('label').hidden=el('pointsBalance').disabled;
   el('flexOptions').hidden=el('mode').value!=='live';
   el('refreshControls').hidden=el('mode').value!=='live';
 }
@@ -260,7 +262,7 @@ function offerHtml(offer,index,isHotel,query,marks=null){
     ?`${marks.cheapest?`<span class="tag best">${isLive(offer)?'Lowest retrieved cash estimate':'Lowest modeled cash price'}</span>`:''}${marks.fewestPoints?'<span class="tag points">Fewest points shown</span>':''}`
     :index===0?'<span class="tag best">Lowest known price</span>':'';
   const programTag=est?`<span class="tag program">${safe(est.programs.map(p=>p.short).join(' + '))} · ${safe(est.cards.map(c=>c.card_short).join(' + '))}</span>`
-    :isLive(offer)?'<span class="tag no-points">No Chase/Amex points option</span>':'';
+    :isLive(offer)?'<span class="tag no-points">Chase/Amex coverage unverified</span>':'';
   return `<article tabindex="-1" id="${isHotel?'hotels':'flights'}-${safe(offer.id)}" class="offer ${index===0?'offer-best':''}" data-offer-id="${safe(offer.id)}">
     <div class="offer-top"><div>${marks?`<span class="rank">#${index+1}</span>`:''}<h4>${safe(title)}</h4><div class="sourceline">${safe(offer.source||'Source unknown')}</div></div><div class="cost">${money(offer.total_cash_usd)}<small>${safe(priceNote)}</small></div></div>
     <div class="tags">${statusTag(offer)}${rankTags}${programTag}<span class="tag">${safe(offer.id)}</span></div>
@@ -270,12 +272,106 @@ function offerHtml(offer,index,isHotel,query,marks=null){
 }
 
 const fmtPts=n=>typeof n==='number'?n.toLocaleString('en-US'):'—';
+// Wallet entries live only in this page. Never include them in a search or rate refresh.
+const balances=new Map();
+function showWallet(){
+  const names=new Map();
+  for(const list of Object.values(lists)){
+    for(const item of list.items){
+      for(const card of item.points_estimate?.cards || []){
+        names.set(card.card,card.card_name);
+        for(const program of card.programs)names.set(program.program,program.name);
+      }
+    }
+  }
+  el('wallet').hidden=currentMode!=='live'||!names.size;
+  el('walletFields').replaceChildren();
+  for(const [id,name] of names){
+    const label=document.createElement('label');
+    label.textContent=name;
+    const input=document.createElement('input');
+    Object.assign(input,{type:'number',min:'0',max:'100000000',step:'1',autocomplete:'off',
+      placeholder:'Unknown',value:balances.get(id)??''});
+    input.addEventListener('input',()=>{
+      if(input.validity.valid && input.value!=='')balances.set(id,input.valueAsNumber);
+      else balances.delete(id);
+      input.setAttribute('aria-invalid',String(!input.validity.valid));
+      for(const kind of Object.keys(lists))renderList(kind,false);
+    });
+    label.append(input);
+    el('walletFields').append(label);
+  }
+}
+el('clearWallet').onclick=()=>{
+  balances.clear();
+  showWallet();
+  for(const kind of Object.keys(lists))renderList(kind,false);
+};
+
+function shortfall(n,name){
+  return fmtPts(n)+' '+safe(name)+(n===1?' point short':' points short');
+}
+function walletStatus(card){
+  const available=balances.get(card.card);
+  const short=card.programs.filter(p=>balances.has(p.program)&&balances.get(p.program)<p.program_points);
+  if(card.programs.every(p=>balances.get(p.program)>=p.program_points))return 'Program balances cover this estimate';
+  const issuer=available===undefined?'Issuer balance unknown':available>=card.card_points?
+    'Issuer balance covers this estimate':shortfall(card.card_points-available,'issuer');
+  const gaps=short.map(p=>shortfall(p.program_points-balances.get(p.program),p.short));
+  return [issuer,...gaps].join(' · ');
+}
+
+function routeEvidence(p){
+  const t=p.transfer;
+  const source=safeLink(t.source_url,'Source')||'Source missing';
+  const bonus=t.bonus_expires_at?' · Bonus ends '+safe(t.bonus_expires_at):'';
+  return '<p>'+safe(p.short)+' · '+fmtPts(t.card_points)+' issuer points → '+fmtPts(p.program_points)+
+    ' needed · Minimum '+fmtPts(t.minimum)+' · Step '+fmtPts(t.increment)+'</p><p class="pe-source">'+
+    safe(t.status)+' · '+source+' · Effective '+safe(t.effective_at||'unknown')+
+    ' · Checked '+safe(t.verified_at||'unknown')+bonus+'</p>';
+}
+
+el('refreshRates').onclick=async()=>{
+  const query=currentQuery;
+  if(!query)return;
+  const button=el('refreshRates');
+  button.disabled=true;
+  el('rateStatus').textContent='Checking rates…';
+  try{
+    const flights=lists.flights.items.map(f=>f.legs.map(({segment_carriers,direction,price_per_adult_usd})=>
+      ({segment_carriers,direction,price_per_adult_usd})));
+    const hotels=lists.hotels.items.map(h=>({name:h.name,basis:h.stay_rate_before_taxes_usd||h.total_cash_usd}));
+    const response=await fetch('/api/transfers',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({flights,hotels,travelers:query.travelers})});
+    if(!response.ok)throw new Error();
+    const updated=await response.json();
+    if(currentQuery!==query)return;
+    for(const [kind,list] of Object.entries(lists)){
+      list.items.forEach((item,i)=>{
+        item.points_estimate=updated[kind][i];
+        item.points_sort_value=item.points_estimate?.lowest_card_points??null;
+      });
+      const filter=el(kind+'Program');
+      const previous=filter.value;
+      populatePrograms(kind);
+      filter.value=previous;
+      if(filter.selectedIndex<0)filter.selectedIndex=0;
+      renderList(kind,false);
+    }
+    showWallet();
+    el('rateStatus').textContent='Estimates recalculated. Check each source and date below.';
+  }catch{
+    if(currentQuery===query)el('rateStatus').textContent='Refresh failed. Previous estimates may be stale.';
+  }finally{button.disabled=false;}
+};
+
 function pointsEstimateHtml(est){
   const programs=est.programs.map(p=>`<p>≈ ${fmtPts(p.program_points)} ${safe(p.name)} points${est.programs.length>1?` (${safe(p.covers.join(' + '))})`:''}${p.via_partner?' <span class="tag partner">partner booking</span>':''}: ${money(p.cash_basis_usd)} ÷ ${safe(p.cents_per_point)}¢ per point</p>`).join('');
-  const cards=est.cards.map(c=>`<li><span>${safe(c.card_name)} <small>${safe(c.ratios.join(', '))}</small></span><strong>${fmtPts(c.card_points)}</strong></li>`).join('');
+  const cards=est.cards.map(c=>`<li><span>${safe(c.card_name)} <small>${safe(c.ratios.join(', '))}</small><p><b>${walletStatus(c)}</b></p>${c.programs.map(routeEvidence).join('')}</span><strong>${fmtPts(c.card_points)}</strong></li>`).join('');
+  const fallback=est.cards.some(c=>c.programs.some(p=>p.transfer.catalog_checked_on!==undefined));
   const notes=est.cards.flatMap(c=>c.notes.map(n=>`<p class="pe-note">${safe(c.card_short)} → ${safe(n)}.</p>`)).join('');
   return `<div class="points-estimate"><div class="pe-head"><strong>≈ ${fmtPts(est.lowest_card_points)} ${safe(est.lowest_cards.join(' or '))} points</strong><span class="tag est">Estimated transfer</span></div>
-    ${programs}<p class="pe-source">Transfer ratios last checked ${safe(est.rates_checked_on || 'on an unknown date')}. Verify current rates with your issuer.</p>
+    ${programs}<p class="pe-source">${fallback?'Fallback catalog · Transfer ratios last checked '+safe(est.rates_checked_on || 'on an unknown date')+'. ':''}Verify current rates with your issuer.</p>
     <ul>${cards}</ul>${notes}<p class="pe-source">Values: ${safeLink(est.valuation_url,est.valuation_source)||safe(est.valuation_source)}</p></div>`;
 }
 
@@ -325,15 +421,18 @@ function resetFilters(kind){
   for(const control of filterControls(kind))control.value='';
 }
 
-function prepareFilters(kind){
+function populatePrograms(kind){
   const list=lists[kind];
-  resetFilters(kind);
   const select=el(kind+'Program');
   select.length=2; // Any and Unknown are always present.
   for(const name of [...new Set(list.items.flatMap(programs))].sort()){
     select.add(new Option(name,name));
   }
-  el(kind+'Filters').hidden=!list.items.length;
+}
+function prepareFilters(kind){
+  resetFilters(kind);
+  populatePrograms(kind);
+  el(kind+'Filters').hidden=!lists[kind].items.length;
 }
 
 function visibleOffers(kind){
@@ -498,6 +597,8 @@ function render(data){
   el('warnings').innerHTML=(data.warnings||[]).map((w,i)=>`<div class="warn">${i===0?'<strong>Important:</strong> ':''}${safe(w)}</div>`).join('');
   currentQuery=data.query;currentMode=mode;
   lists.flights.items=data.flights;lists.hotels.items=data.hotels;
+  showWallet();
+  el('rateStatus').textContent='Refreshing rates keeps the same travel prices.';
   for(const kind of Object.keys(lists)){
     prepareFilters(kind);
     renderList(kind,false);
@@ -530,6 +631,7 @@ function clearResults(){
   el('warnings').textContent='';
   el('modeBanner').className='mode-banner';el('modeBanner').innerHTML='';
   for(const id of ['flights','hotels','recommendations','flightCount','hotelCount'])el(id).innerHTML='';
+  el('wallet').hidden=true;
   currentQuery=null;lists.flights.items=[];lists.hotels.items=[];
   el('flightsSortNote').textContent='';el('hotelsSortNote').textContent='';
 }

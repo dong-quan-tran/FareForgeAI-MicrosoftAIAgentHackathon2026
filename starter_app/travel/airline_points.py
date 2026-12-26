@@ -1,10 +1,7 @@
 """Airline program detection and Chase/Amex points estimates for flights (see travel/loyalty.py).
 
-Each leg is priced from the FIRST airline on that leg (usually the marketing/validating
-carrier). A leg can be paid through the airline's own program or an alliance partner
-program (e.g. American via British Airways or Iberia Avios); each card uses whichever
-reachable program needs the fewest card points. Partner award charts are not modeled:
-partner prices are cash-based estimates like everything else here.
+Only programs shared by every segment on a leg qualify. Partner award charts
+are not modeled. All estimates use cash prices.
 """
 from __future__ import annotations
 
@@ -32,9 +29,10 @@ def _airline_patterns() -> list[tuple[re.Pattern, dict[str, Any]]]:
 def airline_programs(airline: Any) -> tuple[str | None, list[str]]:
     """(own program, partner programs) for an airline name; (None, []) if unknown."""
     if isinstance(airline, str):
-        for pattern, entry in _airline_patterns():
-            if pattern.search(airline):
-                return entry["own_program"], list(entry["partner_programs"])
+        matches = [entry for pattern, entry in _airline_patterns() if pattern.search(airline)]
+        if len(matches) == 1 and "/" not in airline:
+            entry = matches[0]
+            return entry["own_program"], list(entry["partner_programs"])
     return None, []
 
 
@@ -45,9 +43,14 @@ def detect_program(airline: Any) -> str | None:
 def _leg_parts(flight: dict[str, Any], travelers: int) -> list[loyalty.Part]:
     parts = []
     for leg in flight.get("legs") or []:
-        own, partners = airline_programs(str(leg.get("carrier") or "").split(" / ")[0])
+        carriers = leg.get("segment_carriers", str(leg.get("carrier") or "").split(" / "))
+        routes = [airline_programs(name) for name in carriers]
+        common = set.intersection(*({own, *others} for own, others in routes)) if routes else set()
+        common.discard(None)
+        own = routes[0][0] if routes and all(r[0] == routes[0][0] for r in routes) else None
+        partners = sorted(common - {own})
         cash = leg.get("price_per_adult_usd")
-        cash = cash * travelers if isinstance(cash, (int, float)) else 0
+        cash = cash * travelers if type(cash) in (int, float) else 0
         parts.append((own, partners, cash, leg.get("direction") or "leg"))
     return parts
 
