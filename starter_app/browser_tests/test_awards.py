@@ -270,6 +270,12 @@ class AwardBrowserTests(unittest.TestCase):
             expect(page.locator("#explanation")).to_contain_text("TYO-F")
             expect(page.locator("#recommendations")).to_contain_text("Party budget $3000.00")
             expect(page.locator("#recommendations")).not_to_contain_text("award")
+            for invalid in ("2.5 nights", "2027-01-01 to 2029-01-01"):
+                send(invalid)
+                expect(page.locator("#reply")).to_contain_text("nights")
+                expect(page.locator("#returnDate")).to_have_value("2027-04-30")
+                expect(page.locator("#explanation")).to_contain_text("TYO-F")
+                self.assertEqual(len(calls), 1)
             send("$500 total")
             expect(page.locator("#explanation")).to_contain_text("exceed")
             send("Guarantee this price")
