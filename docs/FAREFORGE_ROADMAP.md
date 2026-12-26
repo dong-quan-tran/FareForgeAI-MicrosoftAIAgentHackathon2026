@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-25 · **Stage** v1.4 complete, v2.0 in progress · **Next task** FF-12
+**Last reviewed** 2026-12-25 · **Stage** v1.4 complete, v2.0 in progress · **Next task** FF-12 in review
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -41,7 +41,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-09 | Flexible dates and airports | FF-02, FF-08 | [PR #9](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/9) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51876261229) |
 | [x] | FF-10 | Per-program balances and transfer rules | FF-01 | [PR #10](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/10) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51877461445). Authorized export pending |
 | [x] | FF-11 | Multi-redemption optimizer | FF-10 | [PR #11](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/11) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51879538364), 243 independent comparisons |
-| [ ] | FF-12 | Conversational trip planning | FF-07, FF-09, FF-11 | Grounded multi-turn evaluation |
+| [ ] | FF-12 | Conversational trip planning | FF-07, FF-09, FF-11 | [PR #12](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/12) in review, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51884046874), 36 offline planner cases |
 | [ ] | FF-13 | Deployment readiness | FF-05, FF-08 | Staging smoke test and rollback drill |
 | [ ] | FF-14 | Optional saved trips and alerts | FF-13 | Opt-in lifecycle and deletion tests |
 
@@ -348,17 +348,26 @@ The portability script runs all Python tests and rejects any local .env file in 
 | D9 | Keep ordinary lookups at four attempts. Cap expanded searches at 15 first-page requests under one deadline | Covers five date pairs for one route. Revisit after measuring provider latency and account costs |
 | D10 | Compare rounded totals after grouping legs by destination. Prefer direct bookings on ties | Revisit exhaustive comparisons before expanding beyond two legs |
 | D11 | Keep the combined demo comparison separate from single-award recommendations | Charge existing points spent plus shared points transferred. Give rounded leftovers no credit. |
+| D12 | Parse a limited English vocabulary locally and use only the current comparison for prices | Review external data use, latency and costs before adding a model |
 
 **Questions for later milestones**
 
 - Before deployment, verify account-specific storage permission, quotas and measured provider latency. Local reuse defaults to off.
 - Assign a catalog maintenance owner and confirm an authorized export for Chase and Amex before claiming current rates.
-- Before FF-12, agree on model provider, budget and data sent externally. Build the test harness with a fake model first.
+- Before adding any hosted model, choose a provider and agree on budget and permitted fields. Keep the local planner as a fallback.
 - Before FF-13, choose a host and decide whether public live searches are funded. Default to a demo-only public experience until that decision.
 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-25 · FF-12 in review
+
+- [PR #12](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/12) from `feat/ff12-trip-planner` at [a0717a554707ac11cd80c9fa66d4ec47ed7f6175](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/commit/a0717a554707ac11cd80c9fa66d4ec47ed7f6175), based on `f8a793e080bc1f6159b9e6cbe858a46a888b26ab`. All 11 files matched the tested copies. Leave FF-12 unchecked until merged.
+- The browser edits form fields, keeps live issuer balances local and asks for date and budget details. Budget and cash-only changes reuse the selected results. Travel edits invalidate prices. Nonstop searches use separate provider parameters and cache entries. Explanations check IDs, totals, source type, fees and freshness.
+- 125 Python and 20 Chromium tests passed locally, including mobile, desktop and the form without the helper. JavaScript syntax and whitespace passed. [All four CI jobs](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51884046874) passed.
+- [Planner v1](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/blob/a0717a554707ac11cd80c9fa66d4ec47ed7f6175/evaluation/planner_v1.json) matched 20 of 20 expected field updates and 16 of 16 expected error prompts. Three accepted updates required dates or budget scope (15%). One local Node run took about 7 ms for all 36 cases including assertions. No model calls or paid provider requests. Limited English phrases only. No live availability or transfer rates verified.
+- **Resume here** — check PR #12 feedback and latest CI. Try the Tokyo sequence in the README, change the budget and shift the dates. After merge, verify main, mark FF-12 complete and close v2.0. Begin FF-13 with a demo-only staging plan and keep paid search isolated.
 
 ### 2026-12-25 · v1.4 complete, FF-12 started
 
