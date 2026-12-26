@@ -105,10 +105,10 @@ def validate(request: dict[str, Any]) -> dict[str, Any]:
         demo["demo_stepped"] = request.get("demo_stepped", False)
         if not isinstance(demo["demo_stepped"], bool):
             raise ValueError("Demo transfer selection must be true or false.")
-    for key in ("checked_bag", "carry_on"):
+    for key in ("checked_bag", "carry_on", "nonstop"):
         if key in request and not isinstance(request[key], bool):
             raise ValueError(f"{key} must be true or false.")
-    return {**demo, "origin": origin, "destination": destination, "depart_date": depart, "return_date": returning,
+    return {**demo, "nonstop": request.get("nonstop", False), "origin": origin, "destination": destination, "depart_date": depart, "return_date": returning,
             "travelers": travelers, "mode": mode, "currency": "USD", "scope": "primary", "card_name": card_name,
             "card_multiplier": multiplier, "point_value_cents": cpp, "award_points_balance": points,
             "checked_bag": bool(request.get("checked_bag", False)),
@@ -233,6 +233,8 @@ def price_hotel(offer: dict[str, Any], query: dict[str, Any]) -> dict[str, Any]:
 
 
 def compare(query: dict[str, Any], flight_raw: list[dict], hotel_raw: list[dict], warnings: list[str] | None = None) -> dict[str, Any]:
+    if query.get("nonstop"):
+        flight_raw = [f for f in flight_raw if f.get("stops") == 0]
     flights = sorted([price_flight(f, query) for f in flight_raw], key=lambda f: f["total_cash_usd"])
     hotels = sorted([price_hotel(h, query) for h in hotel_raw], key=lambda h: h["total_cash_usd"])
     lowest_flight, lowest_hotel = (flights[0] if flights else None), (hotels[0] if hotels else None)

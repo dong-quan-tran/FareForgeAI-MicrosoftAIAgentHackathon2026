@@ -17,6 +17,7 @@ const getRequest = () => ({
     demo_miles:Number(el('demoMiles').value),demo_hotel:Number(el('demoHotel').value),
     demo_stepped:el('demoStepped').checked
   }),
+  ...(el('nonstop').checked?{nonstop:true}:{}),
   origin:el('origin').value.trim(),destination:el('destination').value.trim(),
   depart_date:el('departDate').value,return_date:el('returnDate').value,
   travelers:Number(el('travelers').value),mode:el('mode').value,
@@ -26,6 +27,7 @@ const getRequest = () => ({
 });
 for(const button of document.querySelectorAll('[data-case]')){
   button.addEventListener('click',()=>{
+    resetPreferences();
     const s=scenarios[button.dataset.case];
     el('origin').value=s.origin;el('destination').value=s.destination;
     el('departDate').value=s.depart_date;el('returnDate').value=s.return_date;
@@ -644,6 +646,16 @@ function render(data){
     prepareFilters(kind);
     renderList(kind,false);
   }
+  evidence=data;
+  showRecommendations(data);
+  explainCurrent();
+}
+
+function showRecommendations(data){
+  if(el('cashOnly').checked){
+    el('recommendations').textContent=TripPlanner.explain(data,preferences());
+    return;
+  }
   const summary=data.summary;
   const hasTrip=typeof summary.modeled_trip_cash_usd==='number';
   const hasKnown=typeof summary.known_trip_cash_usd==='number';
@@ -665,6 +677,8 @@ function render(data){
     ${gaps}${comparison}${pickLinks(summary,a)}${summary.recommendations.map(s=>`<p>${safe(s)}</p>`).join('') || '<p>No recommendation available. Try another search.</p>'}<p><strong>Before booking:</strong> Verify exact flights, room conditions, required fees, and award availability with the provider.</p></div>${combinationHtml(summary.award_combinations)}`;
 }
 function clearResults(){
+  evidence=null;
+  el('cashSummary').textContent=el('explanation').textContent=el('reply').textContent='';
   el('tripContext').hidden=true;
   el('coverage').replaceChildren();
   el('providerInfo').textContent='';
@@ -726,4 +740,99 @@ async function doSearch(refresh=false){
     el('warnings').innerHTML='<div class="warn">Check your inputs or live API configuration. See README.md.</div>';
   }finally{if(version===searchVersion){button.disabled=false;el('refreshPrices').disabled=false;el('results').setAttribute('aria-busy','false');}}
 }
+// Keep the form authoritative. Never send the message, cash budget or issuer balances.
+let evidence=null, pendingNights=0;
+if(typeof TripPlanner==='undefined'){
+  el('planner').hidden=true;
+  el('cashOnly').disabled=true;
+}
+function preferences(){
+  return {budget:Number(el('budget').value),scope:el('scope').value,cashOnly:el('cashOnly').checked};
+}
+function explainCurrent(){
+  if(typeof TripPlanner==='undefined')return;
+  const explanation=TripPlanner.explain(evidence,preferences());
+  el('explanation').textContent=explanation;
+  if(el('cashOnly').checked && evidence){
+    el('recommendations').textContent=explanation;
+  }
+  el('cashSummary').textContent=el('budget').value && evidence && !el('cashOnly').checked ? explanation : '';
+}
+setInterval(()=>{if(evidence?.query.mode==='live')explainCurrent();},30000);
+
+function resetPreferences(){
+  pendingNights=0;
+  el('nonstop').checked=el('cashOnly').checked=false;
+  el('budget').value=el('scope').value='';
+  el('budgetRow').hidden=true;
+  el('scope').required=false;
+  el('reply').textContent=el('message').value='';
+}
+el('resetPlan').onclick=()=>{
+  resetPreferences();
+  el('tripForm').dispatchEvent(new Event('input'));
+  el('reply').textContent='Preferences cleared. Travel details and wallet balances kept.';
+};
+
+// Budget and payment views reuse the same evidence, even with provider caching off.
+for(const id of ['budget','scope','cashOnly']){
+  el(id).addEventListener('input',event=>{
+    event.stopPropagation();
+    el('scope').required=!!el('budget').value;
+    if(id==='cashOnly' && evidence)showRecommendations(evidence);
+    explainCurrent();
+  });
+}
+el('plannerForm').onsubmit=event=>{
+  event.preventDefault();
+  const reply=el('reply');
+  const departDate=el('departDate').value, returnDate=el('returnDate').value;
+  const nights=departDate&&returnDate?(Date.parse(returnDate)-Date.parse(departDate))/86400000:pendingNights;
+  let change;
+  try{
+    change=TripPlanner.parse(el('message').value,{departDate,returnDate,nights});
+  }catch(error){
+    reply.textContent=error.message;
+    return;
+  }
+  const labels={origin:'departure airport',destination:'arrival airport',departDate:'departure date',
+    returnDate:'return date',travelers:'travelers',checkedBag:'checked bag',nonstop:'nonstop',
+    cashOnly:'cash preference',budget:'budget',scope:'budget scope'};
+  const edits=[];
+  let invalidate=false;
+  for(const id of Object.keys(labels)){
+    if(!(id in change))continue;
+    const input=el(id);
+    const field=input.type==='checkbox'?'checked':'value';
+    if(String(input[field])!==String(change[id]) && !['budget','scope','cashOnly'].includes(id))invalidate=true;
+    input[field]=change[id];
+    if(change[id]!=='')edits.push(labels[id]);
+  }
+  if('nights' in change)pendingNights=change.nights;
+  for(const [key,label] of [['chase_ur','Chase'],['amex_mr','Amex']]){
+    if(key in change){
+      balances.set(key,change[key]);
+      edits.push(label+' '+change[key].toLocaleString('en-US')+' points (live wallet only)');
+    }
+  }
+  el('scope').required=!!el('budget').value;
+  el('budgetRow').hidden=!el('scope').required;
+  if(invalidate)el('tripForm').dispatchEvent(new Event('input'));
+  else if(evidence){
+    if('cashOnly' in change)showRecommendations(evidence);
+    if('chase_ur' in change||'amex_mr' in change){
+      showWallet();
+      for(const kind of Object.keys(lists))renderList(kind,false);
+    }
+  }
+  const questions=[];
+  if(!el('departDate').value || !el('returnDate').value)
+    questions.push(pendingNights?'Which departure date, including year, for '+pendingNights+' nights?':'Enter both dates as YYYY-MM-DD to YYYY-MM-DD.');
+  if(el('budget').value&&!el('scope').value)questions.push('Is the budget total or per person?');
+  reply.textContent=[edits.length?'Updated '+edits.join(', ')+'.':'',...questions,
+    invalidate?'Review the form and search again.':''].join(' ');
+  el('message').value='';
+  if(evidence||change.explain)explainCurrent();
+};
+
 doSearch();

@@ -227,6 +227,119 @@ class AwardBrowserTests(unittest.TestCase):
                 for total in page.locator(".payment-comparison strong, .offer .cost").all():
                     self.assertTrue(total.evaluate("node => node.scrollWidth <= node.clientWidth"))
 
+    def test_planner_v1(self):
+        page = self.open_demo(False)
+        cases = json.loads((Path(__file__).resolve().parents[2] / "evaluation/planner_v1.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(cases), 30)
+        for message, expected in cases:
+            with self.subTest(message=message):
+                actual = page.evaluate("""message => {
+                  try {
+                    return TripPlanner.parse(message, {departDate:'2027-04-23', returnDate:'2027-04-30', nights:7});
+                  } catch(error) {return error.message;}
+                }""", message)
+                if isinstance(expected, str):
+                    self.assertIsInstance(actual, str)
+                    self.assertIn(expected, actual)
+                else:
+                    self.assertEqual(actual, expected)
+
+    def test_planner_followups(self):
+        for mobile in (True, False):
+            page = self.open_demo(mobile)
+            calls = []
+            page.on("request", lambda req: calls.append(req.url) if req.method == "POST" else None)
+            page.locator("#planner summary").click()
+
+            def send(message):
+                page.locator("#message").fill(message)
+                page.locator("#plannerForm button[type=submit]").click()
+
+            send("Two travelers from Dallas to Tokyo for seven nights in April. 120,000 Chase points under $1500")
+            expect(page.locator("#reply")).to_contain_text("including year")
+            expect(page.locator("#reply")).to_contain_text("total or per person")
+            expect(page.locator("#recommendations")).to_be_empty()
+            send("April 23, 2027")
+            send("per person")
+            send("Make it nonstop")
+            send("Use cash only")
+            expect(page.locator("#returnDate")).to_have_value("2027-04-30")
+            expect(page.locator("#travelers")).to_have_value("2")
+            self.assertEqual(calls, [])
+            self.search(page)
+            expect(page.locator("#explanation")).to_contain_text("TYO-F")
+            expect(page.locator("#recommendations")).to_contain_text("Party budget $3000.00")
+            expect(page.locator("#recommendations")).not_to_contain_text("award")
+            send("$500 total")
+            expect(page.locator("#explanation")).to_contain_text("exceed")
+            send("Guarantee this price")
+            expect(page.locator("#reply")).to_contain_text("read-only")
+            send("Leave a day later")
+            expect(page.locator("#returnDate")).to_have_value("2027-05-01")
+            expect(page.locator("#cashOnly")).to_be_checked()
+            expect(page.locator("#nonstop")).to_be_checked()
+            expect(page.locator("#recommendations")).to_be_empty()
+            self.assertEqual(len(calls), 1)
+            self.search(page)
+            expect(page.locator("#explanation")).to_contain_text("No matching")
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+
+    def test_planner_live_preview_and_private_wallet(self):
+        page = self.open_demo(False)
+        page.locator("#planner summary").click()
+        posts = []
+        page.on("request", lambda req: posts.append(req.post_data_json) if req.method == "POST" else None)
+
+        def provider(params, key, **kwargs):
+            if params["engine"] == "google_hotels":
+                return {"properties": [{"name": "Test", "total_rate": {"extracted_lowest": 100}}]}
+            return {"best_flights": [{"price": 50, "flights": [{"airline": "United"}]}]}
+
+        with patch.dict(os.environ, SERPAPI_KEY="fake"), patch(
+                "travel.providers._request", side_effect=provider) as calls:
+            page.locator("#mode").select_option("live")
+            page.locator("#message").fill("Two travelers nonstop, 123456 Chase points and $600 total")
+            page.locator("#plannerForm button[type=submit]").click()
+            expect(page.locator("#scopePreview")).to_contain_text("DFW ↔ JFK")
+            calls.assert_not_called()
+            self.search(page)
+            expect(page.locator("#explanation")).to_contain_text("LIVE-F1")
+            expect(page.locator("#explanation")).to_contain_text("$300.00")
+            expect(page.locator("#explanation")).to_contain_text("fees are unknown")
+            self.assertEqual(page.evaluate("balances.get('chase_ur')"), 123456)
+            self.assertTrue(posts[-1]["nonstop"])
+            self.assertNotIn("123456", json.dumps(posts))
+            self.assertNotIn("budget", json.dumps(posts))
+            self.assertEqual(calls.call_count, 3)
+
+    def test_form_works_without_planner_script(self):
+        page = self.open_demo(False)
+        page.route("**/planner.js", lambda route: route.fulfill(content_type="text/javascript", body=""))
+        page.reload()
+        expect(page.locator("#planner")).to_be_hidden()
+        expect(page.locator("#recommendations")).to_contain_text("$1,003.00")
+        page.locator("#checkedBag").check()
+        self.search(page)
+        expect(page.locator("#recommendations")).to_contain_text("$1,048.00")
+
+    def test_planner_checks_evidence(self):
+        page = self.open_demo(False)
+        for mutation, expected in [
+            ("", "Fictional demo"), ("d.query.currency='CAD'", "cannot verify"),
+            ("d.summary.flight_offer_id='missing'", "cannot verify"),
+            ("d.summary.known_trip_cash_usd=1", "cannot verify"),
+            ("d.flights=[]", "No matching"), ("d.partial_results=true", "partial"),
+            ("d.summary.price_complete=false", "fees are unknown"),
+            ("d.query.mode='live'; for(const o of [...d.flights,...d.hotels]) {"
+             "o.data_status='LIVE';o.observed_utc='2001-01-01T00:00:00Z'}", "stale"),
+        ]:
+            with self.subTest(expected=expected):
+                result = page.evaluate("()=>{const d=structuredClone(evidence);" + mutation +
+                                       ";return TripPlanner.explain(d,{budget:2000,scope:'total'})}")
+                self.assertIn(expected, result)
+                if expected in ("cannot verify", "stale", "No matching"):
+                    self.assertNotIn("$", result)
+
     def test_keyboard_search_and_points_sort(self):
         page = self.open_demo(False)
         page.locator("#carryOn").focus()
@@ -234,6 +347,10 @@ class AwardBrowserTests(unittest.TestCase):
         expect(page.locator("#checkedBag")).to_be_focused()
         page.keyboard.press("Space")
         expect(page.locator("#checkedBag")).to_be_checked()
+        page.keyboard.press("Tab")
+        expect(page.locator("#nonstop")).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(page.locator("#cashOnly")).to_be_focused()
         page.keyboard.press("Tab")
         rewards = page.locator(".rewards-head > summary")
         expect(rewards).to_be_focused()

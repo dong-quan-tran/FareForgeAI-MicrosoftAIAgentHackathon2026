@@ -1231,3 +1231,12 @@ footer {
 .combo > strong { display: block; }
 .combo details { font-size: .83rem; border-top: 1px solid #dae1f1; padding-top: .6rem; }
 @media (min-width: 700px) { .combo-badges { min-height: 1.8rem; } }
+
+#planner { border: 1px solid #c7d5ed; border-radius: 14px; padding: .9rem; margin-bottom: 1rem; background: #f5f8ff; }
+#planner summary { font-weight: 700; cursor: pointer; }
+#plannerForm { margin-top: .9rem; }
+#planner textarea { width: 100%; resize: vertical; padding: .65rem; border: 1px solid #91a6c4; border-radius: 8px; font: inherit; }
+#planner button { margin: .25rem 0; padding: .55rem .75rem; border-radius: 8px; border: 1px solid #244a94; color: #244a94; background: white; }
+#planner button[type=submit] { color: white; background: #244a94; }
+#planner p, #cashSummary { font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
+#budgetRow[hidden], #cashSummary:empty { display: none; }

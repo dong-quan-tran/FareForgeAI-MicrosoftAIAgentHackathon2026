@@ -59,6 +59,19 @@ class SearchTests(unittest.TestCase):
             self.service.search(dict(edited, travelers=3))
             self.assertEqual(len(self.service.cache), 2)
 
+    def test_nonstop_search_has_separate_cache_and_rejects_connections(self):
+        with patch("travel.providers._request", side_effect=fixture) as calls:
+            self.assertTrue(self.service.search(self.query).flights)
+            nonstop = dict(self.query, nonstop=True)
+            self.assertFalse(self.service.search(nonstop).flights)
+            self.assertEqual(calls.call_count, 6)
+            for call in calls.call_args_list[-3:]:
+                params = call.args[0]
+                if params["engine"] == "google_flights":
+                    self.assertEqual(params["stops"], 1)
+            self.assertTrue(self.service.search(self.query).flights)
+            self.assertEqual(calls.call_count, 6)
+
     def test_shared_work_and_parallel_legs(self):
         barrier = threading.Barrier(3)
         joined = threading.Event()

@@ -59,6 +59,19 @@
       </div>
       <div class="layout">
         <section class="panel form-panel">
+          <details id="planner">
+            <summary>Plan a trip in your own words</summary>
+            <form id="plannerForm" autocomplete="off">
+              <label for="message">Describe a trip or change one detail</label>
+              <textarea id="message" rows="3" maxlength="400" required
+                placeholder="Two travelers from Dallas to Tokyo for seven nights on April 23, 2027"></textarea>
+              <p class="input-note">Offline helper. Try “Make it nonstop”, “$1500 total”, “Leave a day later” or “Explain these results”. Review the edits before searching.</p>
+              <button type="submit">Update trip</button>
+              <button type="button" id="resetPlan">Clear preferences</button>
+            </form>
+            <p id="reply" role="status"></p>
+            <p id="explanation" aria-live="polite"></p>
+          </details>
           <form id="tripForm" autocomplete="off">
             <div class="panel-title">
               <h3>Travel details</h3>
@@ -112,6 +125,18 @@
                 ><input id="checkedBag" type="checkbox" /> Include checked bag
                 costs</label
               >
+            </div>
+            <div class="choices">
+              <label class="check"><input id="nonstop" type="checkbox" /> Nonstop only</label>
+              <label class="check"><input id="cashOnly" type="checkbox" /> Cash comparison only</label>
+            </div>
+            <div id="budgetRow" class="grid2" hidden>
+              <label>Cash budget (USD)<input type="number" id="budget" min="0.01" max="100000000" step="0.01" /></label>
+              <label>Budget applies to<select id="scope">
+                <option value="">Choose scope</option>
+                <option value="total">Whole party</option>
+                <option value="each">Each person</option>
+              </select></label>
             </div>
             <details class="rewards-head" open>
               <summary>Rewards preferences</summary>
@@ -238,6 +263,7 @@
         <div id="modeBanner" class="mode-banner" role="note"></div>
         <p id="providerInfo" role="status"></p>
         <div id="coverage"></div>
+        <p id="cashSummary"></p>
         <div id="recommendations"></div>
         <section id="wallet" class="side-card" hidden aria-labelledby="walletTitle">
           <h3 id="walletTitle">Transfer wallet</h3>
@@ -402,6 +428,7 @@
       <span>FareForge AI</span
       ><span>Local-first • No payments • Verify before booking</span>
     </footer>
+    <script src="/planner.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>
