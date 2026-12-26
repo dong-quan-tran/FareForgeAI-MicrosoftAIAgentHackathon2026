@@ -34,5 +34,12 @@
   ["April 23", "year"],
   ["€1500", "USD"],
   ["$-5", "budget"],
-  ["from DFW to DFW", "different"]
+  ["from DFW to DFW", "different"],
+  ["2.5 nights", "nights"],
+  ["1,000 nights", "nights"],
+  ["0000-01-01", "valid"],
+  ["2027-01-01 to 2029-01-01", "365"],
+  ["2028-01-01 to 2029-01-01", "365"],
+  ["2027-01-01 to 2028-01-01", {"departDate":"2027-01-01","returnDate":"2028-01-01","nights":365,"month":1}],
+  ["2028-02-28 for 1 night", {"departDate":"2028-02-28","returnDate":"2028-02-29","nights":1,"month":2}]
 ]

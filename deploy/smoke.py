@@ -1,6 +1,7 @@
 """Run inside the network-isolated container or against a loopback rehearsal."""
 import json
 import os
+import sys
 from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -22,22 +23,32 @@ def request(path, body=None, status=200):
         return response.read()
 
 
+outage = "--outage" in sys.argv
 deadline = monotonic() + 15
 while True:
     try:
-        if json.loads(request("/api/ready"))["ok"]:
+        if json.loads(request("/api/health"))["ok"]:
             break
     except (URLError, RuntimeError):
         pass
     if monotonic() > deadline:
-        raise RuntimeError("Readiness timeout")
+        raise RuntimeError("Startup timeout")
     sleep(0.2)
 
+if outage:
+    request("/api/ready", status=503)
+    request("/api/search", trip, status=503)
+    print("PASS missing inventory fails readiness and search while health stays available")
+    sys.exit(0)
+
+if not json.loads(request("/api/ready"))["ok"]:
+    raise RuntimeError("Demo unavailable")
 if json.loads(request("/api/health"))["live_configured"] or b'value="live"' in request("/"):
     raise RuntimeError("Expected a demo-only deployment")
 for asset in ("/planner.js", "/app.js", "/styles.css"):
     request(asset)
-request("/api/search", dict(trip, mode="live"), 403)
+for path in ("/api/search", "/api/plan", "/api/transfers"):
+    request(path, dict(trip, mode="live"), 403)
 result = json.loads(request("/api/search", trip))
 if result["summary"]["modeled_trip_cash_usd"] != 1003 or result["query"]["mode"] != "demo":
     raise RuntimeError("Unexpected demo total")

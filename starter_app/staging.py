@@ -69,9 +69,14 @@ class Application:
                 return reply(503, {"error": "Draining"}, "draining")
             if method == "GET":
                 if path == "/api/ready":
-                    flights, hotels = demo_offers(PROBE)
-                    if not flights or not hotels:
-                        return reply(503, {"ok": False}, "no_inventory")
+                    try:
+                        query = validate(PROBE)
+                        result = compare(query, *demo_offers(query))
+                        ready = result["summary"]["modeled_trip_cash_usd"] == 1003
+                    except Exception:
+                        ready = False
+                    if not ready:
+                        return reply(503, {"ok": False}, "demo_unavailable")
                     return reply(200, {"ok": True, "mode": "demo"})
                 name = "index.html" if path == "/" else path[1:]
                 if name in ASSETS:

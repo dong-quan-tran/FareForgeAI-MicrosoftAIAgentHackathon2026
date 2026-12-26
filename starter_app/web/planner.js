@@ -7,10 +7,10 @@ const TripPlanner = (() => {
 
   function shift(value, days){
     const time=Date.parse(value+'T00:00:00Z');
-    if(!Number.isFinite(time) || new Date(time).toISOString().slice(0,10)!==value)
+    if(value.startsWith('0000-') || !Number.isFinite(time) || new Date(time).toISOString().slice(0,10)!==value)
       throw Error('Enter a valid date with a year.');
     const changed=new Date(time+days*day).toISOString().slice(0,10);
-    if(!/^\d{4}-/.test(changed))throw Error('Enter a valid year.');
+    if(changed.startsWith('0000-') || !/^\d{4}-/.test(changed))throw Error('Enter a valid year.');
     return changed;
   }
 
@@ -65,7 +65,8 @@ const TripPlanner = (() => {
     if(payment)patch.cashOnly=payment[1]==='cash only';
     if(/\bchecked bags?\b/.test(text))patch.checkedBag=!/\b(no|without|remove) (?:a )?checked/.test(text);
 
-    const nights=single(/(-?\d+) nights?\b/g);
+    const nights=single(/([\d.,/+-]+)\s+nights?\b/g);
+    if(nights && !/^\d+$/.test(nights[1]))throw Error('Choose 1–365 whole nights.');
     const month=single(new RegExp('\\b('+months.join('|')+')\\b(?: (\\d{1,2})\\b(?:,? (\\d{4}))?)?','g'));
     const dates=text.match(/\b\d{4}-\d{2}-\d{2}\b/g)||[];
     const move=single(/\b(?:a|1) day (later|earlier)\b/g);
@@ -85,11 +86,15 @@ const TripPlanner = (() => {
       const end=dates[1]||(start&&length?shift(start,length):'');
       if(end){
         shift(end,0);
-        if(end<=start)throw Error('Return must be after departure.');
         if(nights && shift(start,length)!==end)throw Error('The dates conflict with the stay length.');
       }
       Object.assign(patch,{departDate:start,returnDate:end,nights:end?(Date.parse(end)-Date.parse(start))/day:length,
         month:start?Number(start.slice(5,7)):month?months.indexOf(month[1])+1:0});
+    }
+    if(patch.departDate && patch.returnDate){
+      const duration=(Date.parse(patch.returnDate)-Date.parse(patch.departDate))/day;
+      if(duration<=0)throw Error('Return must be after departure.');
+      if(duration>365)throw Error('Choose 1–365 nights.');
     }
     if(/\b(explain|why|summarize)\b/.test(text))patch.explain=true;
     if(!Object.keys(patch).length)throw Error('I support routes, dates, travelers, budgets, bags, nonstop and cash only. Try the form for other details.');

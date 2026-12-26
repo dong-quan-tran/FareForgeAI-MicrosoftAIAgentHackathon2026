@@ -12,7 +12,7 @@ bash deploy/rehearse.sh
 
 The script compares two allowlisted build archives, builds the pinned Python 3.13 image with a hash-checked Waitress wheel and prints the context SHA256 and image ID. Archive equality covers inputs. Docker image metadata may vary. Record the image ID, source revision, configuration and smoke results together. The ephemeral runner does not publish or retain the image.
 
-Each run uses a non-root user, a read-only filesystem, no external network, 256 MiB and a 64-process limit. Smoke checks read the assets, require a live search to return 403 and verify the fictional New York total of $1,003. The script stops the healthy container, rejects a broken configuration and restores the exact tested image with its original settings. This rehearses a configuration rollback in isolation. It does not test a public host or a traffic switch.
+Each run uses a non-root user, a read-only filesystem, no external network, 256 MiB and a 64-process limit. Smoke checks read the assets, require a live search to return 403 and verify the fictional New York total of $1,003. The script stops the healthy container, hides its demo inventory in a disposable container and checks for 503 responses from readiness and search while health stays available. It also rejects a broken configuration and restores the exact tested image with its original settings. Each run checks stdout for unique request IDs, the expected event fields and zero provider calls. This rehearses a configuration rollback in isolation. It does not test a public host or a traffic switch.
 
 ## Runtime
 
@@ -23,7 +23,7 @@ Each run uses a non-root user, a read-only filesystem, no external network, 256 
 | DEMO_SEARCHES_PER_MINUTE | 60 | Fixed window per process, 1–600. Excess searches return 429 |
 | FAREFORGE_DISABLE_LIVE | 0 in the local launcher | Set to 1 and restart the local launcher to block paid searches and refresh. Staging always blocks them |
 
-Waitress has four threads, 32 connections, a ten-second idle timeout and an 8 KiB header limit. Search bodies are capped at 20,000 bytes. The staging budget is zero provider calls. Health and readiness bypass the search quota. Check `/api/health` for liveness and `/api/ready` for demo inventory. SIGTERM fails readiness and rejects new searches during a two-second drain. Allow at least ten seconds for shutdown.
+Waitress has four threads, 32 connections, a ten-second idle timeout and an 8 KiB header limit. Search bodies are capped at 20,000 bytes. The staging budget is zero provider calls. Health and readiness bypass the search quota. Check `/api/health` for liveness and `/api/ready` for a complete $1,003 New York demo calculation. SIGTERM fails readiness and rejects new searches during a two-second drain. Allow at least ten seconds for shutdown.
 
 ## Recovery and ownership
 

@@ -57,6 +57,13 @@ class StagingTests(unittest.TestCase):
         now[0] = 60
         self.assertEqual(self.request("/api/search", TRIP)[0], 200)
 
+    def test_readiness_requires_working_pricing(self):
+        with patch("staging.compare", side_effect=ValueError("unavailable pricing")):
+            self.assertEqual(self.request("/api/ready")[0], 503)
+            self.assertEqual(self.request("/api/health")[0], 200)
+        self.assertEqual(self.request("/api/ready")[0], 200)
+        self.assertEqual(self.request("/api/search", TRIP)[0], 200)
+
     def test_failure_and_recovery(self):
         with patch("staging.demo_offers", side_effect=OSError("private details")):
             self.assertEqual(self.request("/api/ready")[0], 503)

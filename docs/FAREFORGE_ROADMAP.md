@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-25 · **Stage** v2.0 complete, v2.1 in progress · **Next task** FF-13
+**Last reviewed** 2026-12-26 · **Stage** v2.0 complete, v2.1 in progress · **Next task** FF-13
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -42,7 +42,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-10 | Per-program balances and transfer rules | FF-01 | [PR #10](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/10) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51877461445). Authorized export pending |
 | [x] | FF-11 | Multi-redemption optimizer | FF-10 | [PR #11](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/11) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51879538364), 243 independent comparisons |
 | [x] | FF-12 | Conversational trip planning | FF-07, FF-09, FF-11 | [PR #12](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/12) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51884570744), [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51884046874), 36 offline planner cases |
-| [ ] | FF-13 | Deployment readiness | FF-05, FF-08 | Staging smoke test and rollback drill |
+| [ ] | FF-13 | Deployment readiness | FF-05, FF-08 | Loopback rollback passed. Docker rehearsal pending |
 | [ ] | FF-14 | Optional saved trips and alerts | FF-13 | Opt-in lifecycle and deletion tests |
 
 ## 2. Baseline and evidence
@@ -360,6 +360,12 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-26 · FF-13 private rehearsal
+
+- Tested the staged runtime from `feat/ff13-demo-staging` at `0f3402f` with the pricing readiness fix. Build context SHA256 `5a335c089f2322f39ed26683c411c8871215d10760ff638f79a61aa31d0ce133` matched across two builds.
+- Python 3.13 and pinned Waitress ran on Linux loopback. The $1,003 demo passed before and after missing inventory and a rejected configuration. Verified clean shutdown, zero provider calls and request metadata. The packaged UI passed at 390 and 1440 pixels. 131 Python and 20 Chromium tests passed.
+- No public deployment. Docker was unavailable locally. Before closing FF-13, verify the private rehearsal workflow, image ID and rollback on the PR. A later planner merge changes the build context.
 
 ### 2026-12-25 · v2.0 complete, FF-13 started
 
