@@ -88,6 +88,10 @@ FareForge combines two one-way flight searches and retrieves hotel listings. Ver
 
 From a clean repository root without a local `.env`, run `python3 scripts/portability_check.py` or `py -3 scripts/portability_check.py` on Windows. With local configuration present, run `python3 -m unittest discover -s tests -v` from `starter_app`. See [Chromium tests](starter_app/browser_tests/README.md) for browser setup.
 
+## Private staging
+
+See the [demo build and rollback guide](docs/STAGING.md). The staging image cannot make paid searches. The local launcher still supports live listings. Set `FAREFORGE_DISABLE_LIVE=1` and restart to disable them.
+
 ## Project history
 
 FareForge won **1st place in the Travel Agent track** and **3rd place overall** at the Microsoft AI Agent Hackathon 2026. See the [original submission materials and team credits](docs/PROJECT_HISTORY.md), [roadmap](docs/FAREFORGE_ROADMAP.md) and [MIT license](LICENSE).

@@ -60,6 +60,25 @@ class ServerTests(unittest.TestCase):
             except HTTPError as exc:
                 return exc.code, json.load(exc)
 
+    def test_operator_switch_and_outage_recovery(self):
+        with patch.dict(os.environ, FAREFORGE_DISABLE_LIVE="1", SERPAPI_KEY="fake"), patch.object(
+                Handler.searches, "search") as search:
+            status, data = self.live_search([])
+            self.assertEqual((status, data["code"]), (403, "live_disabled"))
+            search.assert_not_called()
+            with urlopen(self.base + "/api/health", timeout=5) as response:
+                self.assertFalse(json.load(response)["live_configured"])
+        with patch("telemetry.print") as output:
+            status, data = self.live_search([TimeoutError("private") for _ in range(3)])
+            self.assertEqual(status, 502)
+            event = json.loads(output.call_args.args[0])
+            self.assertEqual(event["calls"], data["provider_search"]["request_count"])
+            self.assertEqual(event["provider"], "failed")
+            self.assertEqual(event["error"], "upstream_failure")
+            self.assertNotIn("private", json.dumps(event))
+            self.assertNotIn("DFW", json.dumps(event))
+        self.assertEqual(self.live_search([{}, {}, {}])[0], 200)
+
     def test_provider_search_baseline(self):
         leg = {"best_flights": [{"price": 100}]}
         hotel = {"properties": [{"name": "Example", "total_rate": {"extracted_lowest": 300}}]}
