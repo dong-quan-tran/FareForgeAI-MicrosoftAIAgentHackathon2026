@@ -56,11 +56,18 @@ async function previewScope(){
     if(version!==previewVersion)return;
     if(!response.ok)throw new Error(plan.error);
     const count=plan.rows.filter(row=>row.planned).length;
-    const projection=plan.rows.length>1 ? ' Full coverage would use '+plan.projected+' requests. Original dates first, then earlier and later.' : '';
+    const projection=count<plan.rows.length?' Full coverage would use '+plan.projected+' requests.':'';
     const starts=[...new Set(plan.rows.filter(row=>row.planned).map(row=>row.depart_date))];
+    const requested=new Set(plan.rows.map(row=>row.depart_date)).size;
+    let dateWarning='';
+    if(starts.length<requested){
+      dateWarning=starts.length===1
+        ? ' Only your original dates fit the request limit. Choose fewer airports to compare other dates.'
+        : ' '+starts.length+' of '+requested+' departure dates fit the request limit. Choose fewer airports to compare more dates.';
+    }
     const dates=plan.rows.length>1?' Planned departures · '+starts.join(', ')+'.':'';
     preview.textContent=plan.origins.join(', ')+' ↔ '+plan.destinations.join(', ')+
-      ' · '+count+' of '+plan.rows.length+' combinations planned · up to '+plan.limit+' provider requests.'+projection+dates;
+      ' · '+count+' of '+plan.rows.length+' combinations planned · up to '+plan.limit+' provider requests.'+dateWarning+projection+dates;
     previewKey=JSON.stringify(request);
   }catch(error){
     if(version===previewVersion)preview.textContent=error.message;
