@@ -379,6 +379,8 @@ def flight_params(query):
     origin = _primary_airport(query["origin"])
     destination = _primary_airport(query["destination"])
     common = {"engine": "google_flights", "type": 2, "currency": "USD", "gl": "us", "hl": "en", "adults": 1}
+    if query.get("nonstop"):
+        common["stops"] = 1
     return (
         {**common, "departure_id": origin, "arrival_id": destination, "outbound_date": query["depart_date"]},
         {**common, "departure_id": destination, "arrival_id": origin, "outbound_date": query["return_date"]},
@@ -391,6 +393,9 @@ def _live_flights(query, details, outbound, inbound):
     out_url, back_url = _search_url(outbound, "google_flights_url"), _search_url(inbound, "google_flights_url")
     out_prices = _priced_legs(outbound, origin, destination, query["depart_date"], returning=False)
     back_prices = _priced_legs(inbound, destination, origin, query["return_date"], returning=True)
+    if query.get("nonstop"):
+        out_prices = [leg for leg in out_prices if len(leg.item.get("flights") or []) == 1]
+        back_prices = [leg for leg in back_prices if len(leg.item.get("flights") or []) == 1]
     combos = [_flight_combo_data(o, i, query, origin, destination, index, observed, out_url, back_url)
               for index, (o, i) in enumerate(_candidate_pairs(out_prices, back_prices), 1)]
     for combo in combos:

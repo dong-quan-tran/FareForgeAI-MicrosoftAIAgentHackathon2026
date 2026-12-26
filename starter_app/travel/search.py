@@ -75,6 +75,7 @@ class LiveSearch:
         start = self.clock()
         # Baggage is priced locally. Neither it nor rewards affect the listing requests.
         trip = {k: query[k] for k in ("origin", "destination", "depart_date", "return_date", "travelers")}
+        trip["nonstop"] = query.get("nonstop", False)
         params = (*flight_params(trip), hotel_params(trip))
         key = ("SerpApi", "live", *(tuple(sorted(p.items())) for p in params))
         with self.lock:

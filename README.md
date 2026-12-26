@@ -36,6 +36,21 @@ Each trip button runs a fictional demo from Dallas and keeps your rewards settin
 | Tokyo | 2 | One each | $2,770 |
 | Las Vegas | 2 | None | $835 |
 
+## Plan a trip in your own words
+
+Open **Plan a trip in your own words**, enter a message and select **Update trip**. Try these messages in order.
+
+1. “Two travelers from Dallas to Tokyo for seven nights in April under $1500.”
+2. “April 23, 2027”
+3. “Per person”
+4. “Make it nonstop”
+
+Review the form, then choose **Search and compare**. Ask “Explain these results” to see the selected offer IDs and costs. “Use cash only” changes the comparison. “$2000 total” checks the same cash estimate against a new budget. “Leave a day later” shifts both dates and clears old results. The fictional demo has limited dates.
+
+The helper recognizes a limited set of English phrases locally. It can miss details, so check the form. Use three-letter codes or the supported city names and enter date pairs as `2027-03-11 to 2027-03-15`. The regular form works independently. No model key, bookings or transfers are involved.
+
+Messages, cash budgets and live wallet entries stay in the page. For example, “50000 Chase points and 30000 Amex points” sets two separate live wallet balances. The demo still uses fictional balances. Live listing searches can incur provider charges. Budget checks cover the selected cash estimate only. Unknown fees can change the final cost.
+
 ## Explore the offers
 
 Choose **Filter flights** and set **Total stops** to **One stop** in the New York demo. Only one flight remains. The **Unfiltered comparison** keeps the original total so you can compare other offers against it. Follow the hidden NYC-F1 link to reset the flight filters and jump to that fare. Your hotel filters stay in place.
