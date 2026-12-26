@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import json
 import os
+from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from telemetry import RequestLog
 from travel.engine import compare, demo_offers, validate
 from travel.matrix import check_arrival, plan, search_matrix
 from travel.providers import ProviderError
@@ -27,16 +29,28 @@ def load_local_env() -> None:
             continue
         key, value = line.split("=", 1)
         key = key.strip()
-        if key in {"FAREFORGE_RATE_FILE", "SERPAPI_KEY", "PORT", "FAREFORGE_CACHE_SECONDS", "FAREFORGE_WORKERS", "FAREFORGE_DEADLINE"} and key not in os.environ:
+        if key in {"FAREFORGE_DISABLE_LIVE", "FAREFORGE_RATE_FILE", "SERPAPI_KEY", "PORT", "FAREFORGE_CACHE_SECONDS", "FAREFORGE_WORKERS", "FAREFORGE_DEADLINE"} and key not in os.environ:
             os.environ[key] = value.strip().strip("\"'")
+
+
+def live_disabled():
+    return os.getenv("FAREFORGE_DISABLE_LIVE", "0") != "0"
 
 
 class Handler(BaseHTTPRequestHandler):
     searches = LiveSearch()
 
+    def log_message(self, format, *args):
+        # The default access log includes the request target and client address.
+        pass
+
     def _json(self, status: int, payload: dict) -> None:
         content = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        report = payload.get("provider_search") if isinstance(payload, dict) else None
+        error = payload.get("code") or HTTPStatus(status).name if status >= 400 else None
+        self.event.finish(status, error, report)
         self.send_response(status)
+        self.send_header("X-Request-ID", self.event.id)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
@@ -45,9 +59,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def do_GET(self) -> None:
+        self.event = RequestLog()
         path = unquote(urlsplit(self.path).path)
         if path == "/api/health":
-            return self._json(200, {"ok": True, "app": "FareForge AI", "live_configured": bool(os.environ.get("SERPAPI_KEY"))})
+            return self._json(200, {"ok": True, "app": "FareForge AI", "live_configured": not live_disabled() and bool(os.environ.get("SERPAPI_KEY"))})
         if path == "/":
             path = "/index.html"
         file_path = (WEB / path.lstrip("/")).resolve()
@@ -62,6 +77,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def do_POST(self) -> None:
+        self.event = RequestLog()
         if self.path not in ("/api/search", "/api/plan", "/api/transfers"):
             return self._json(404, {"error": "Not found"})
         details = []
@@ -74,6 +90,9 @@ class Handler(BaseHTTPRequestHandler):
                 with rates.snapshot():
                     return self._json(200, rates.refresh(supplied))
             query = validate(supplied)
+            self.event.mode = query["mode"]
+            if query["mode"] == "live" and live_disabled():
+                return self._json(403, {"code": "live_disabled", "error": "Live listings disabled."})
             refresh = supplied.get("refresh", False)
             if not isinstance(refresh, bool) or (refresh and query["mode"] != "live"):
                 raise ValueError("Refresh requires a live search and a boolean flag.")
@@ -112,8 +131,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(502, {"error": str(exc), "code": exc.code, "warning_details": []})
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             return self._json(400, {"error": str(exc)[:400]})
-        except Exception as exc:
-            self.log_error("Request failed: %s", type(exc).__name__)
+        except Exception:
             return self._json(502, {"error": "Provider or server error. See terminal log and try again."})
 
 
