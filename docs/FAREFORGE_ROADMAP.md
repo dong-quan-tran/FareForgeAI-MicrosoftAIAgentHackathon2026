@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-25 · **Stage** v1.3 complete, v1.4 in progress · **Next task** FF-11
+**Last reviewed** 2026-12-25 · **Stage** v1.4 complete, v2.0 in progress · **Next task** FF-12
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -14,7 +14,7 @@ Help travelers answer three questions. What will this trip cost for my entire pa
 
 The first release should earn trust on a small set of searches. A traveler should be able to reproduce the arithmetic, see which listings were considered, and distinguish an award quote from an estimate derived from a cash price. Wider coverage and conversational search come after those guarantees hold.
 
-**Next deliverable** — compare flight and hotel awards against one wallet without spending points twice. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
+**Next deliverable** — turn trip requests and follow-ups into editable searches and explain results with offer evidence. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
 
 ### Resume here at the beginning of each session
 
@@ -40,7 +40,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-08 | Provider contracts, budgets and cache | FF-03 | [PR #8](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/8) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51697628945), [provider checks](PROVIDER_INTEGRATION.md#offline-baseline) |
 | [x] | FF-09 | Flexible dates and airports | FF-02, FF-08 | [PR #9](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/9) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51876261229) |
 | [x] | FF-10 | Per-program balances and transfer rules | FF-01 | [PR #10](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/10) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51877461445). Authorized export pending |
-| [ ] | FF-11 | Multi-redemption optimizer | FF-10 | Demo comparison passed 243 independent checks locally. PR pending |
+| [x] | FF-11 | Multi-redemption optimizer | FF-10 | [PR #11](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/11) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51879538364), 243 independent comparisons |
 | [ ] | FF-12 | Conversational trip planning | FF-07, FF-09, FF-11 | Grounded multi-turn evaluation |
 | [ ] | FF-13 | Deployment readiness | FF-05, FF-08 | Staging smoke test and rollback drill |
 | [ ] | FF-14 | Optional saved trips and alerts | FF-13 | Opt-in lifecycle and deletion tests |
@@ -359,6 +359,11 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-25 · v1.4 complete, FF-12 started
+
+- [PR #11](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/11) merged at `5d2d7cc9fc187c59b47093ec33960ca832dc3b99`. [All four checks](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51879538364) passed on main. This closes the roadmap milestone. The combined optimizer covers fictional awards. An authorized current transfer export is still pending.
+- Begin on `feat/ff12-trip-planner` with an offline planner. Verify that an incomplete Tokyo request prompts for dates and budget scope before search, and follow-ups preserve unrelated constraints.
 
 ### 2026-12-25 · FF-11 ready for review
 
