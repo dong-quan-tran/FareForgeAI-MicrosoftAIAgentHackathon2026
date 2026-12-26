@@ -137,6 +137,45 @@ class AwardBrowserTests(unittest.TestCase):
                     expect(hotel).to_contain_text("Issuer balance unknown")
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
 
+    def test_combined_demo_transfers(self):
+        for mobile in (False, True):
+            with self.subTest(mobile=mobile):
+                page = self.open_demo(mobile)
+                panel = page.locator("#combinations")
+                both = panel.locator('[data-plan="both"]')
+                expect(both).to_contain_text("63,000 points spent")
+                expect(both).to_contain_text("Lowest cash outlay")
+                expect(both).to_contain_text("$1,040.00")
+                page.locator("#demoOptions summary").click()
+                page.locator("#demoStepped").check()
+                page.locator("#pointsBalance").fill("45999")
+                expect(panel).to_have_count(0)
+                self.search(page)
+                expect(both).to_have_count(0)
+                expect(panel).to_contain_text("insufficient shared points")
+                page.locator("#pointsBalance").fill("46000")
+                self.search(page)
+                hotel = panel.locator('[data-plan="hotel"]')
+                expect(hotel).to_contain_text("Lowest economic cost")
+                expect(hotel).to_contain_text("$673.00")
+                expect(both).to_contain_text("Lowest cash outlay")
+                expect(both).to_contain_text("$95.00")
+                expect(both).to_contain_text("$785.00")
+                both.locator("summary").click()
+                expect(both.locator("details")).to_contain_text("400 from rounding")
+                expect(both.locator("details")).to_contain_text("1,000 from rounding")
+                expect(both.locator("details")).to_contain_text("46,000 sent · 0 left")
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                page.locator("#pointsBalance").fill("0")
+                page.locator("#demoMiles").fill("18000")
+                page.locator("#demoHotel").fill("45000")
+                self.search(page)
+                expect(both).to_contain_text("63,000 points spent")
+                expect(page.locator("#recommendations")).to_contain_text("No eligible points scenario")
+                page.locator("#mode").select_option("live")
+                expect(panel).to_have_count(0)
+                expect(page.locator("#demoOptions")).to_be_hidden()
+
     def test_live_matrix_preview_coverage_and_edit(self):
         def provider(params, key, **kwargs):
             if params["engine"] == "google_hotels":
@@ -196,7 +235,7 @@ class AwardBrowserTests(unittest.TestCase):
         page.keyboard.press("Space")
         expect(page.locator("#checkedBag")).to_be_checked()
         page.keyboard.press("Tab")
-        rewards = page.locator(".rewards-head summary")
+        rewards = page.locator(".rewards-head > summary")
         expect(rewards).to_be_focused()
         page.keyboard.press("Enter")
         expect(page.locator("#cardName")).to_be_hidden()
@@ -392,7 +431,8 @@ class AwardBrowserTests(unittest.TestCase):
             "LAS_VEGAS": ("Las Vegas", "LAS-F1", 835),
         }
         rewards = {"card_name": "Test card", "card_multiplier": 4,
-                   "point_value_cents": 1.25, "award_points_balance": 12345}
+                   "point_value_cents": 1.25, "award_points_balance": 12345,
+                   "demo_miles": 123, "demo_hotel": 234, "demo_stepped": True}
         for mobile in (False, True):
             with self.subTest(mobile=mobile), patch.object(Handler.searches, "search") as live:
                 page = self.open_demo(mobile)
@@ -401,6 +441,10 @@ class AwardBrowserTests(unittest.TestCase):
                 page.locator("#cardMultiplier").fill("4")
                 page.locator("#pointValue").fill("1.25")
                 page.locator("#pointsBalance").fill("12345")
+                page.locator("#demoOptions summary").click()
+                page.locator("#demoMiles").fill("123")
+                page.locator("#demoHotel").fill("234")
+                page.locator("#demoStepped").check()
                 page.locator("#origin").fill("SFO")
                 page.locator("#travelers").fill("5")
                 page.locator("#mode").select_option("live")

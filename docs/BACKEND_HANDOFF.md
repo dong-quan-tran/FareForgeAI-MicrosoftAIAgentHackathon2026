@@ -27,7 +27,15 @@ For each traveler, supply full-itinerary award taxes in `award_taxes_per_travele
 
 Multiply each selected charge by party size and round half up to cents before summing. The offer and selected flight comparison expose party totals in `award_taxes_usd` and `award_baggage_usd`. Their sum is `award_fees_usd` on the offer and `fees_usd` on the comparison. If any required award charge is unknown, the offer lists `award_unknown_fee_categories`, returns null for total award fees and economic cost, and stays out of the comparison. Known cash prices and independently eligible hotel awards remain available.
 
-Only one redemption is recommended. The other component is paid in cash. No combined program balance or transfer eligibility is assumed. Missing award taxes exclude a candidate. Earned points remain separate and are excluded from the award savings comparison.
+The original comparison models one redemption and pays cash for the other component. Missing award taxes exclude a candidate. Earned points remain separate and are excluded from the award savings comparison.
+
+### Demo combinations
+
+For complete fictional trips, `summary.award_combinations` independently compares cash, either award and both. Other results return null. Optional `demo_miles` and `demo_hotel` are whole points from 0 to 100 million. They stay in their own programs. The shared pool is `award_points_balance`. No live wallet data or cash-derived estimates enter this comparison.
+
+Transfers are exact 1 to 1 unless `demo_stepped` is true. Each 1,000-point step yields 800 miles (two steps minimum) or 2,000 hotel points (one step minimum). Debit existing program points spent plus shared points sent. Round final economic cost to cents, half up. Give excess transferred units no credit. No extra transfer fee is modeled.
+
+The cheapest complete cash choice and up to ten awards per category give at most 121 pairs. Awards sort by points, fees and ID. Check `truncated` and `pairs_checked` before interpreting results. Rejections count excluded offers for fee and program issues, and excluded pairs for insufficient funds. `best_by_kind` and `lowest_cost` rank by economic cost, then total points debited, offer IDs and payment type. `lowest_outlay` ranks cash paid first, then uses that same order.
 
 Fare/room conditions can differ between alternatives; the explanation flags that limitation. These are scenario comparisons, not verified equivalent booking quotes.
 

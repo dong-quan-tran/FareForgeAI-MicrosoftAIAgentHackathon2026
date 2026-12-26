@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-25 · **Stage** v1.3 complete, v1.4 in progress · **Next task** FF-10
+**Last reviewed** 2026-12-25 · **Stage** v1.3 complete, v1.4 in progress · **Next task** FF-11
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -14,7 +14,7 @@ Help travelers answer three questions. What will this trip cost for my entire pa
 
 The first release should earn trust on a small set of searches. A traveler should be able to reproduce the arithmetic, see which listings were considered, and distinguish an award quote from an estimate derived from a cash price. Wider coverage and conversational search come after those guarantees hold.
 
-**Next deliverable** — bound live request costs and distinguish listing retrieval time from price freshness. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
+**Next deliverable** — compare flight and hotel awards against one wallet without spending points twice. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
 
 ### Resume here at the beginning of each session
 
@@ -39,8 +39,8 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-07 | Accessible comparisons and filters | FF-06 | [PR #7](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/7) merged, [main checks passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51486750370) |
 | [x] | FF-08 | Provider contracts, budgets and cache | FF-03 | [PR #8](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/8) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51697628945), [provider checks](PROVIDER_INTEGRATION.md#offline-baseline) |
 | [x] | FF-09 | Flexible dates and airports | FF-02, FF-08 | [PR #9](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/9) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51876261229) |
-| [ ] | FF-10 | Per-program balances and transfer rules | FF-01 | Wallet and rate refresh tested locally. Authorized export pending |
-| [ ] | FF-11 | Multi-redemption optimizer | FF-10 | Agreement with exhaustive small cases |
+| [x] | FF-10 | Per-program balances and transfer rules | FF-01 | [PR #10](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/10) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51877461445). Authorized export pending |
+| [ ] | FF-11 | Multi-redemption optimizer | FF-10 | Demo comparison passed 243 independent checks locally. PR pending |
 | [ ] | FF-12 | Conversational trip planning | FF-07, FF-09, FF-11 | Grounded multi-turn evaluation |
 | [ ] | FF-13 | Deployment readiness | FF-05, FF-08 | Staging smoke test and rollback drill |
 | [ ] | FF-14 | Optional saved trips and alerts | FF-13 | Opt-in lifecycle and deletion tests |
@@ -347,6 +347,7 @@ The portability script runs all Python tests and rejects any local .env file in 
 | D8 | Keep the original trip comparison while filtering | Show which picks are hidden and provide a way to restore each list independently |
 | D9 | Keep ordinary lookups at four attempts. Cap expanded searches at 15 first-page requests under one deadline | Covers five date pairs for one route. Revisit after measuring provider latency and account costs |
 | D10 | Compare rounded totals after grouping legs by destination. Prefer direct bookings on ties | Revisit exhaustive comparisons before expanding beyond two legs |
+| D11 | Keep the combined demo comparison separate from single-award recommendations | Charge existing points spent plus shared points transferred. Give rounded leftovers no credit. |
 
 **Questions for later milestones**
 
@@ -358,6 +359,13 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-25 · FF-11 ready for review
+
+- Local branch `feat/ff11-award-combinations` based on main snapshot `8de7071859404bb438fbd29093d1fac0cbc854ab`.
+- Demo API summary now includes `award_combinations`. A 40,000-point flight and 30,000-point hotel fail together at 60,000 and succeed at 70,000. The existing recommendation remains unchanged.
+- 124 Python and 15 Chromium tests passed locally. An independent exhaustive search matched both objectives across 243 wallet and valuation cases. Desktop and mobile checks covered rounding, shortfalls and program balances.
+- The comparison covers fictional awards only. Check the PR and CI before marking FF-11 complete. See [transfer assumptions](BACKEND_HANDOFF.md#demo-combinations).
 
 ### 2026-12-25 · FF-10 local implementation
 

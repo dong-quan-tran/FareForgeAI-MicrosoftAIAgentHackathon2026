@@ -1220,3 +1220,14 @@ footer {
 #wallet button { padding: .65rem 1rem; margin: .2rem 0; border-radius: .6rem; cursor: pointer; }
 #wallet input[aria-invalid="true"] { border-color: #ad3025; }
 .points-estimate li span { min-width: 0; overflow-wrap: anywhere; }
+
+#demoOptions { margin-top: 1rem; }
+#demoOptions summary, .combo summary { cursor: pointer; font-weight: 600; }
+#demoOptions .check { margin-top: .75rem; }
+.combinations { margin-top: 1rem; background: #f0f2fb; }
+.combo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: .75rem; }
+.combo { background: white; border: 1px solid #dae1f1; border-radius: 12px; padding: 1rem; overflow-wrap: anywhere; }
+.combo .tag { margin: .4rem .25rem 0 0; white-space: normal; }
+.combo > strong { display: block; }
+.combo details { font-size: .83rem; border-top: 1px solid #dae1f1; padding-top: .6rem; }
+@media (min-width: 700px) { .combo-badges { min-height: 1.8rem; } }

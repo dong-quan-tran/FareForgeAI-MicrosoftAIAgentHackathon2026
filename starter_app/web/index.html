@@ -143,7 +143,7 @@
                     step="0.05"
                     value="1.5" /></label
                 ><label
-                  >Legacy demo award points balance<input
+                  >Shared demo points balance<input
                     id="pointsBalance"
                     type="number"
                     min="0"
@@ -151,6 +151,15 @@
                     value="90000"
                 /></label>
               </div>
+              <details id="demoOptions">
+                <summary>Demo award combinations</summary>
+                <p class="input-note">These fictional balances and transfer rules apply only to the combined comparison. The single-award example uses the shared balance at 1 to 1.</p>
+                <div class="grid2">
+                  <label>Demo Miles<input id="demoMiles" type="number" min="0" max="100000000" step="1" value="0" /></label>
+                  <label>Demo Hotel Points<input id="demoHotel" type="number" min="0" max="100000000" step="1" value="0" /></label>
+                </div>
+                <label class="check"><input type="checkbox" id="demoStepped" /> Use 1,000-point transfer steps</label>
+              </details>
               <p class="input-note">
                 Use your own values. FareForge does not validate
                 issuer-specific earn rates, partner transfers or award inventory.
