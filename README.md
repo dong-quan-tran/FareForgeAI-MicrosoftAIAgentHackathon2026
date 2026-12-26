@@ -50,7 +50,7 @@ The award scenario uses points for one part of the trip. Add the remaining cash 
 
 - **Fictional demo** offers illustrate the math. You cannot book them.
 - A **live listing** may omit required fees. An unknown fee could change which option costs less.
-- An **estimated transfer** uses published ratios and estimated point values. Check current terms before moving points.
+- An **estimated transfer** uses published ratios and estimated point values. Check current terms before moving points. Live results include a tab-only wallet and a separate [rate refresh](docs/PROVIDER_INTEGRATION.md#transfer-rates-and-wallet). Without an authorized export, rates use dated catalogs.
 - An **award quote** requires the program to confirm inventory, points and fees for your dates. FareForge does not fetch those quotes, transfer points or take payments.
 
 ## Optional live search

@@ -15,9 +15,13 @@ from __future__ import annotations
 import json
 import math
 import re
+from decimal import Decimal
+from itertools import product
 from functools import cached_property
 from pathlib import Path
 from typing import Any, Callable, Iterable
+
+from . import rates
 
 # (own_program or None, partner_programs, cash_usd, label)
 Part = tuple[str | None, list[str], float, str]
@@ -53,30 +57,40 @@ class Catalog:
     def _partner(self, card: dict[str, Any], program_id: str) -> dict[str, Any] | None:
         return next((p for p in card["partners"] if p["program"] == program_id), None)
 
-    def _program_points(self, program_id: str, cash: float) -> int:
-        cents = self.data["programs"][program_id]["cents_per_point"]
-        return math.ceil(cash / (cents / 100) / 100) * 100
+    def _options(self, card: dict[str, Any], part: Part) -> list[str]:
+        own, partners, _, _ = part
+        return [pid for pid in dict.fromkeys([own, *partners]) if pid and self._partner(card, pid)]
 
-    def _card_points(self, program_points: int, card: dict[str, Any], partner: dict[str, Any]) -> int:
-        increment = int(partner.get("increment", card["increment"]))
-        minimum = int(partner.get("minimum", increment))
-        raw = math.ceil(program_points * partner["points"] / partner["program_points"])
-        transfer = max(minimum, math.ceil(raw / increment) * increment)
-        while transfer * partner["program_points"] // partner["points"] < program_points:
-            transfer += increment
-        return transfer
+    def _plan(self, card, parts, destinations):
+        grouped = {}
+        indirect = 0
+        for (own, _, cash, label), pid in zip(parts, destinations):
+            entry = grouped.setdefault(pid, {"cash": Decimal(0), "labels": [], "partner": False})
+            entry["cash"] += Decimal(str(cash))
+            entry["labels"].append(label)
+            entry["partner"] |= pid != own
+            indirect += pid != own
 
-    def _choose(self, card: dict[str, Any], part: Part) -> str | None:
-        """Cheapest program (in card points) this card can reach for one part; own program wins ties."""
-        own, partners, cash, _ = part
-        options = ([own] if own else []) + [p for p in partners if p != own]
-        reachable = [p for p in options if self._partner(card, p)]
-        if not reachable:
-            return None
-        def cost(pid: str) -> float:
-            partner = self._partner(card, pid)
-            return self._program_points(pid, max(cash, 0.01)) * partner["points"] / partner["program_points"]
-        return min(reachable, key=lambda pid: (cost(pid), pid != own))
+        total = 0
+        for pid, entry in grouped.items():
+            cents = self.data["programs"][pid]["cents_per_point"]
+            points = math.ceil(entry["cash"] / Decimal(str(cents))) * 100
+            route = self._partner(card, pid)
+            increment = int(route.get("increment", card["increment"]))
+            minimum = int(route.get("minimum", increment))
+            # One step transfers increment * units / points into the destination.
+            numerator = points * route["points"]
+            denominator = increment * route["program_points"]
+            steps = (numerator + denominator - 1) // denominator
+            amount = max((minimum + increment - 1) // increment, steps) * increment
+            total += amount
+            entry["points"] = points
+            entry["transfer"] = {
+                "card_points": amount, "minimum": minimum, "increment": increment,
+                "ratio_card_points": route["points"], "ratio_program_points": route["program_points"],
+                **route["evidence"],
+            }
+        return (total, indirect), grouped
 
     def cards_covering(self, parts: Iterable[Part]) -> list[str]:
         """Cards that can reach a program for EVERY part (empty if any part has no program)."""
@@ -84,32 +98,33 @@ class Catalog:
         if not parts:
             return []
         return [cid for cid, card in self.data["cards"].items()
-                if all(self._choose(card, part) for part in parts)]
+                if all(self._options(card, part) for part in parts)]
 
     def estimate(self, parts: list[Part]) -> dict[str, Any] | None:
         """Estimate for one offer made of parts (own_program, partner_programs, cash_usd, label),
-        e.g. one part per flight leg. Each card books each part through its cheapest reachable program."""
-        if not parts or any(not isinstance(cash, (int, float)) or cash <= 0 for _, _, cash, _ in parts):
+        e.g. one part per flight leg. Compare rounded totals across reachable destinations."""
+        if not parts or any(type(cash) not in (int, float) or not 0 < cash < math.inf
+                            for _, _, cash, _ in parts):
             return None
         cards = []
-        for cid in self.cards_covering(parts):
-            card = self.data["cards"][cid]
-            grouped: dict[str, dict[str, Any]] = {}
-            for part in parts:  # same program on several parts -> one transfer
-                pid = self._choose(card, part)
-                entry = grouped.setdefault(pid, {"cash": 0.0, "labels": [], "partner": False})
-                entry["cash"] += part[2]
-                entry["labels"].append(part[3])
-                entry["partner"] = entry["partner"] or pid != part[0]
-            programs, total, ratios, notes = [], 0, [], []
+        feed, now = rates.current()
+        for cid, card in self.data["cards"].items():
+            # Offers have one stay or up to two flight legs. Compare joint assignments
+            # because a shared destination can avoid a second transfer minimum.
+            options = [self._options(card, part) for part in parts]
+            if not all(options):
+                continue
+            card = rates.priced_card(cid, card, self.data.get("checked_on"), feed, now)
+            plans = (self._plan(card, parts, choice) for choice in product(*options))
+            (total, _), grouped = min(plans, key=lambda plan: plan[0])
+            programs, ratios, notes = [], [], []
             for pid, entry in grouped.items():
                 program = self.data["programs"][pid]
                 partner = self._partner(card, pid)
-                points = self._program_points(pid, entry["cash"])
-                total += self._card_points(points, card, partner)
                 programs.append({"program": pid, "name": program["name"], "short": program["short"],
                                  "cents_per_point": program["cents_per_point"],
-                                 "cash_basis_usd": round(entry["cash"], 2), "program_points": points,
+                                 "cash_basis_usd": float(round(entry["cash"], 2)), "program_points": entry["points"],
+                                 "transfer": entry["transfer"],
                                  "covers": entry["labels"], "via_partner": entry["partner"]})
                 ratios.append(f"{program['short']} {ratio_label(partner)}")
                 if partner.get("note"):
@@ -121,7 +136,7 @@ class Catalog:
         cards.sort(key=lambda c: (c["card_points"], c["card_name"]))
         lowest = cards[0]["card_points"]
         source = self.data["valuation_source"]
-        return {"estimate": True, "rates_checked_on": self.data["checked_on"],
+        return {"estimate": True, "rates_checked_on": self.data.get("checked_on"),
                 "programs": cards[0]["programs"], "cards": cards, "card_count": len(cards),
                 "lowest_card_points": lowest,
                 "lowest_cards": [c["card_short"] for c in cards if c["card_points"] == lowest],

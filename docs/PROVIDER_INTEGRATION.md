@@ -94,10 +94,33 @@ The default UI lets users manually enter points per dollar and their own cents-p
 - **Shortlist.** Keep up to ten offers per category. Reserve a place for the lowest known cash estimate from the retrieved listings. Fill remaining places by estimated card coverage, then price. If the minimum is already selected, it uses no extra slot. The adapter retains card-first order and the engine sorts by cash. A single slot always goes to a cash minimum.
 - **Scope.** Collapse identical provider records and keep distinct fare or room conditions. The cash comparison covers only retrieved options for this search. Fees can be unknown. Points badges cover the displayed estimates only. More pages, routes or bookable combinations could change the result.
 - **Hotels:** the chain comes from brand words in the hotel name (Courtyard → Marriott, Hampton Inn → Hilton…). Marriott: both cards; Hyatt, IHG, Wyndham: Chase; Hilton, Choice: Amex. When page one has fewer than ten qualifying priced listings, a continuation token, time and budget must all be available for page two.
-- **Flights:** consider every priced leg in both response groups. Exclude explicit airport or departure-date conflicts. Where timestamps are supplied, a return must depart after arrival at the destination. Missing times remain unverified. Process arrivals from latest to earliest, retaining the six cheapest eligible returns at each step. Rank outbound options by their cheapest eligible total and keep six, giving at most 36 pairs without extra API calls. Each leg uses the first airline on it. A leg can be paid through the airline's own program **or an alliance partner** that can book it, e.g. American → British Airways / Iberia / Qatar Avios (both cards), United → Aeroplan, KrisFlyer, ANA, LifeMiles, Delta → Flying Blue, Virgin Atlantic. A card must reach a program on both legs. Spirit, Frontier and similar airlines have no option.
-- **Points estimate:** cash (pre-tax for hotels when SerpApi gives it) ÷ The Points Guy's November 2026 value for the program, converted with each card's transfer ratio and rounded up to the transfer increment. Each card uses whichever reachable program needs the fewest of its points. Partner award charts are **not** modeled, and because the method is cash ÷ value, programs valued higher (e.g. LifeMiles 1.65¢) look cheaper. Treat every figure as a rough estimate.
+- **Flights:** consider every priced leg in both response groups. Exclude explicit airport or departure-date conflicts. Where timestamps are supplied, a return must depart after arrival at the destination. Missing times remain unverified. Process arrivals from latest to earliest, retaining the six cheapest eligible returns at each step. Rank outbound options by their cheapest eligible total and keep six, giving at most 36 pairs without extra API calls. A leg requires a common program across every segment. A missing or unsupported carrier leaves coverage unverified and preserves cash results. A leg can be paid through the airline's own program **or an alliance partner** that can book it, e.g. American → British Airways / Iberia / Qatar Avios (both cards), United → Aeroplan, KrisFlyer, ANA, LifeMiles, Delta → Flying Blue, Virgin Atlantic. A card must reach a program on both legs. Spirit, Frontier and similar airlines have no option.
+- **Points estimate:** cash (pre-tax for hotels when SerpApi gives it) ÷ The Points Guy's November 2026 value for the program, converted with each card's transfer ratio and rounded up to the transfer increment. Each card minimizes the total after grouping legs by destination, applying minimums and rounding up to whole increments. Partner award charts are **not** modeled, and because the method is cash ÷ value, programs valued higher (e.g. LifeMiles 1.65¢) look cheaper. Treat every figure as a rough estimate.
 - **Sort by points:** fewest card points first, whichever card needs fewer; offers with no points figure go last. Demo mode sorts on the fictional award prices.
 - Shared estimator: `travel/loyalty.py`; data: `data/hotel_points.json`, `data/airline_points.json` (sources and dates included). Chase → Hyatt is stored as 1:1 (Sapphire Reserve); it is 4:3 on Sapphire Preferred and Ink Business Preferred.
+
+### Transfer rates and wallet
+
+Live results offer optional issuer and destination balances for displayed estimates. Entries stay in page memory until cleared or reloaded. Each offer compares the full issuer transfer and full destination requirement separately. The wallet does not combine balances or reserve points across offers. The legacy balance only applies to fictional demo awards. A typed card name cannot establish eligibility.
+
+**Refresh transfer rates** sends displayed leg carriers and prices, stay names and price bases, and traveler count to `POST /api/transfers`. It skips travel providers. Each search or refresh reads one snapshot. Without a feed the dated catalogs remain estimates. A catalog older than 30 days is marked stale. Unknown effective dates remain unknown.
+
+To use an authorized export, set `FAREFORGE_RATE_FILE` to an absolute JSON file path outside the web root and repository. The operator must confirm permission, check issuer and product restrictions, and publish the file atomically. FareForge does not obtain permission, poll an issuer or verify the export independently. Never include secrets or personal data. This synthetic format example is for testing only.
+
+```json
+[{
+  "issuer": "amex_mr", "program": "hilton",
+  "points": 1, "program_points": 2, "minimum": 1000, "increment": 1000,
+  "source_url": "https://example.org/terms",
+  "effective_at": "2026-11-01T00:00:00Z", "verified_at": "2026-11-02T12:00:00Z",
+  "bonus": {
+    "starts_at": "2026-11-02T00:00:00Z", "expires_at": "2026-11-03T00:00:00Z",
+    "program_points": 3
+  }
+}]
+```
+
+Use one record per existing issuer and destination ID. Only configured routes are eligible. Record the normal issuer input in `points`, destination output in `program_points`, and minimum and step in issuer points. The optional bonus replaces the output for the same input during the half-open interval from start through just before expiry. Use timezone-aware timestamps and an HTTPS evidence link. Update verification time only after a successful check. A missing, invalid, future or more than 24-hour-old verification falls back to the catalog. Review dated catalog sources separately, update partner terms and review dates together, and keep temporary bonuses out of base ratios. Run the transfer tests after each change.
 
 ## Debugging
 - `Live mode requires SERPAPI_KEY`: create your untracked `.env`, enter authorized key.

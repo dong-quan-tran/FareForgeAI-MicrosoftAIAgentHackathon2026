@@ -1214,3 +1214,9 @@ footer {
 .grid-scroll table { width: 100%; border-collapse: collapse; text-align: left; }
 .grid-scroll th, .grid-scroll td { padding: .55rem; border-bottom: 1px solid #b6cacb; }
 .grid-scroll .chosen { background: #d9f5ed; color: #103e39; font-weight: 700; }
+
+#wallet { margin: 1rem 0; overflow-wrap: anywhere; }
+#walletFields { margin: 1rem 0; }
+#wallet button { padding: .65rem 1rem; margin: .2rem 0; border-radius: .6rem; cursor: pointer; }
+#wallet input[aria-invalid="true"] { border-color: #ad3025; }
+.points-estimate li span { min-width: 0; overflow-wrap: anywhere; }
