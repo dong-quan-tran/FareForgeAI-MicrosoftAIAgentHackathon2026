@@ -13,7 +13,10 @@ const getRequest = () => ({
   ...(el('mode').value==='live' ? {
     origin_metro:el('originMetro').checked,destination_metro:el('destinationMetro').checked,
     flex_days:Number(el('flexDays').value)
-  } : {}),
+  } : {
+    demo_miles:Number(el('demoMiles').value),demo_hotel:Number(el('demoHotel').value),
+    demo_stepped:el('demoStepped').checked
+  }),
   origin:el('origin').value.trim(),destination:el('destination').value.trim(),
   depart_date:el('departDate').value,return_date:el('returnDate').value,
   travelers:Number(el('travelers').value),mode:el('mode').value,
@@ -38,6 +41,8 @@ el('tripForm').addEventListener('submit',event=>{
 });
 function refreshControls(){
   el('pointsBalance').disabled=el('mode').value==='live';
+  el('demoOptions').hidden=el('pointsBalance').disabled;
+  for(const field of el('demoOptions').querySelectorAll('input'))field.disabled=el('demoOptions').hidden;
   el('pointsBalance').closest('label').hidden=el('pointsBalance').disabled;
   el('flexOptions').hidden=el('mode').value!=='live';
   el('refreshControls').hidden=el('mode').value!=='live';
@@ -587,6 +592,42 @@ function showTripContext(query){
   el('tripContext').hidden=false;
 }
 
+function combinationHtml(result){
+  if(!result)return '';
+  const labels={cash:'Cash only',flight:'Flight award',hotel:'Hotel award',both:'Both awards'};
+  const reasons={unknown_award_fees:'incomplete award fees',unsupported_program:'unsupported program',
+    insufficient_points:'insufficient shared points'};
+  const same=(a,b)=>a.kind===b.kind && a.flight_id===b.flight_id && a.hotel_id===b.hotel_id;
+  const plans=Object.keys(labels).map(kind=>result.best_by_kind[kind]).filter(Boolean);
+  if(!plans.some(p=>same(p,result.lowest_outlay)))plans.push(result.lowest_outlay);
+  const rows=plans.map(p=>{
+    const pool=p.ledger.demo_pool;
+    const ledger=['Demo Miles','Demo Hotel Points'].map(program=>{
+      const row=p.ledger[program];
+      return `<p><b>${program}</b> · ${fmtPts(row.available)} starting · ${fmtPts(row.issuer_points)} shared → ${fmtPts(row.transferred_in)} received · ${fmtPts(row.consumed)} used · ${fmtPts(row.remaining)} left (${fmtPts(row.excess)} from rounding)</p>`;
+    }).join('');
+    return `<div class="combo" data-plan="${p.kind}">
+      <strong>${labels[p.kind]}</strong><div class="combo-badges">
+      ${same(p,result.lowest_cost)?'<span class="tag best">Lowest economic cost</span>':''}
+      ${same(p,result.lowest_outlay)?'<span class="tag points">Lowest cash outlay</span>':''}
+      </div><p>${safe(p.flight_id)} + ${safe(p.hotel_id)}</p>
+      <p><b>${money(p.cash_outlay_usd)}</b> cash · ${fmtPts(p.points_debited)} points spent</p>
+      <p>Economic cost <b>${money(p.economic_cost_usd)}</b></p>
+      <details><summary>Point balances</summary><p><b>Shared pool</b> · ${fmtPts(pool.available)} starting · ${fmtPts(pool.transferred_out)} sent · ${fmtPts(pool.remaining)} left</p>${ledger}</details>
+    </div>`;
+  }).join('');
+  const skipped=Object.entries(result.rejected).map(([k,n])=>fmtPts(n)+' × '+safe(reasons[k]||k)).join(' · ');
+  return `<section class="reco-box combinations" id="combinations" aria-labelledby="comboTitle">
+    <h3 id="comboTitle">Compare award combinations</h3>
+    <p>Fictional demo · Best economic cost for each available payment method, plus the lowest cash outlay. Filters do not change these totals.</p>
+    <p>${result.stepped?'Each 1,000-point step buys 800 miles or 2,000 hotel points. Flight transfers require at least 2,000 shared points.':'Shared points transfer 1 to 1.'}
+    Program balances are used first. Cost includes cash plus the value of existing points spent and shared points sent. Rounded leftovers receive no credit.</p>
+    <div class="combo-grid">${rows}</div>
+    <p>${result.pairs_checked} pairs checked${skipped?' · Excluded '+skipped:''}.</p>
+    ${result.truncated?'<p><strong>Limited comparison.</strong> Only the first ten awards per category sorted by points and fees were considered.</p>':''}
+  </section>`;
+}
+
 function render(data){
   showTripContext(data.query);
   const mode=data.query.mode;
@@ -608,7 +649,7 @@ function render(data){
   const hasKnown=typeof summary.known_trip_cash_usd==='number';
   const a=summary.comparison_illustrative_award || summary.best_illustrative_award;
   const savings=a?Number(a.economic_savings_usd):null;
-  const verdict=a?(savings>0?`Points offer better modeled value by ${money(savings)}.`:savings<0?`Cash offers better modeled value by ${money(-savings)}.`:'Cash and points have equal modeled value.'):'No eligible points scenario to compare.';
+  const verdict=a?(savings>0?`Points offer better modeled value by ${money(savings)}.`:savings<0?`Cash offers better modeled value by ${money(-savings)}.`:'Cash and points have equal modeled value.'):'No eligible points scenario to compare with the shared balance alone.';
   const unavailable=!hasTrip?'A complete trip price is needed before comparing points.':'No affordable points option with complete fee information was returned.';
   const feeGaps=[];
   for(const [kind,id] of [['flights',summary.flight_offer_id],['hotels',summary.hotel_offer_id]]){
@@ -618,10 +659,10 @@ function render(data){
     }
   }
   const gaps=feeGaps.length?`<p><strong>Missing cash costs</strong> ${safe(feeGaps.join(' / '))}</p>`:'';
-  const comparison=`<div class="payment-comparison"><div><small>PAY CASH</small><strong>${hasTrip?money(summary.modeled_trip_cash_usd):hasKnown?money(summary.known_trip_cash_usd):'Not available'}</strong><p>${hasTrip?'Flight + hotel cash outlay':hasKnown?'Known estimate — required fees unknown':'Flight or hotel results missing'}</p></div><div><small>ONE AWARD + CASH · SCENARIO ONLY</small><strong>${a?money(a.trip_cash_outlay_usd):'Not available'}</strong><p>${a?`Plus ${Number(a.points).toLocaleString()} points<br>Value of points used: ${money(Number(a.points)*data.query.point_value_cents/100)}<br>Total economic cost: <b>${money(a.trip_economic_cost_usd)}</b><br>${a.kind==='flight'?'Flight':'Hotel'} award scenario · ${safe(a.offer_id)}${a.kind==='flight'?flightAwardFees(a):''}`:safe(unavailable)}</p></div></div><p><strong>${safe(verdict)}</strong></p>${a?'<p>Economic cost = cash paid + the value you assign to points spent. Ask the program for an award quote before transferring points.</p>':''}`;
+  const comparison=`<div class="payment-comparison"><div><small>PAY CASH</small><strong>${hasTrip?money(summary.modeled_trip_cash_usd):hasKnown?money(summary.known_trip_cash_usd):'Not available'}</strong><p>${hasTrip?'Flight + hotel cash outlay':hasKnown?'Known estimate — required fees unknown':'Flight or hotel results missing'}</p></div><div><small>ONE AWARD + CASH · SHARED BALANCE ONLY</small><strong>${a?money(a.trip_cash_outlay_usd):'Not available'}</strong><p>${a?`Plus ${Number(a.points).toLocaleString()} points<br>Value of points used: ${money(Number(a.points)*data.query.point_value_cents/100)}<br>Total economic cost: <b>${money(a.trip_economic_cost_usd)}</b><br>${a.kind==='flight'?'Flight':'Hotel'} award scenario · ${safe(a.offer_id)}${a.kind==='flight'?flightAwardFees(a):''}`:safe(unavailable)}</p></div></div><p><strong>${safe(verdict)}</strong></p>${a?'<p>Economic cost = cash paid + the value you assign to points spent. Ask the program for an award quote before transferring points.</p>':''}`;
   el('recommendations').innerHTML=`<div class="reco-box"><h3>Your cash-versus-points comparison</h3>
     <p><strong>Unfiltered comparison</strong> · Filters change the lists below. These totals use all returned offers.</p>
-    ${gaps}${comparison}${pickLinks(summary,a)}${summary.recommendations.map(s=>`<p>${safe(s)}</p>`).join('') || '<p>No recommendation available. Try another search.</p>'}<p><strong>Before booking:</strong> Verify exact flights, room conditions, required fees, and award availability with the provider.</p></div>`;
+    ${gaps}${comparison}${pickLinks(summary,a)}${summary.recommendations.map(s=>`<p>${safe(s)}</p>`).join('') || '<p>No recommendation available. Try another search.</p>'}<p><strong>Before booking:</strong> Verify exact flights, room conditions, required fees, and award availability with the provider.</p></div>${combinationHtml(summary.award_combinations)}`;
 }
 function clearResults(){
   el('tripContext').hidden=true;

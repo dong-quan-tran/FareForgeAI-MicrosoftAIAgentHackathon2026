@@ -46,7 +46,11 @@ Editing trip or rewards inputs clears the comparison. Run the search again to us
 
 ## Read the comparison
 
-The award scenario uses points for one part of the trip. Add the remaining cash to the value of the points spent to compare it with paying cash. At 1.5 cents per point, spending 20,000 points adds $300 to the economic cost. Change **Personal point valuation** and run the search again to see how your decision changes.
+The single-award example uses the shared balance for one part of the trip. Add the remaining cash to the value of the points spent to compare it with paying cash. At 1.5 cents per point, spending 20,000 points adds $300 to the economic cost. Change **Personal point valuation** and run the search again to see how your decision changes.
+
+Open **Demo award combinations** under Rewards preferences to add fictional flight and hotel balances. Each program spends its own points first. Both draw from the same shared balance for shortfalls. Transfers default to 1 to 1. Select **Use 1,000-point transfer steps** to explore rounding. The comparison charges the full value of shared points sent, with no credit for leftovers.
+
+In the New York demo, try 46,000 shared points, zero program balances, transfer steps and a valuation of 1.5¢. The hotel award alone costs $673 including the value of points. Both awards require just $95 in cash but cost $785 including points. Open **Point balances** to check each transfer.
 
 - **Fictional demo** offers illustrate the math. You cannot book them.
 - A **live listing** may omit required fees. An unknown fee could change which option costs less.

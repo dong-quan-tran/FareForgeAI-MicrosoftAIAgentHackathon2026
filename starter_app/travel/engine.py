@@ -11,6 +11,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
+from .combinations import compare_demo
 from .airline_points import estimate as estimate_flight_points
 from .hotel_points import estimate as estimate_hotel_points
 
@@ -94,10 +95,20 @@ def validate(request: dict[str, Any]) -> dict[str, Any]:
     points = int(balance)
     if not (0 <= multiplier <= 20 and 0.1 <= cpp <= 10 and 0 <= points <= 100000000):
         raise ValueError("Review your rewards input values.")
+    demo = {}
+    if mode == "demo":
+        for key in ("demo_miles", "demo_hotel"):
+            amount = input_number(key, 0)
+            if not amount.is_integer() or not 0 <= amount <= 100000000:
+                raise ValueError("Demo balances must be whole numbers from 0 to 100,000,000.")
+            demo[key] = int(amount)
+        demo["demo_stepped"] = request.get("demo_stepped", False)
+        if not isinstance(demo["demo_stepped"], bool):
+            raise ValueError("Demo transfer selection must be true or false.")
     for key in ("checked_bag", "carry_on"):
         if key in request and not isinstance(request[key], bool):
             raise ValueError(f"{key} must be true or false.")
-    return {"origin": origin, "destination": destination, "depart_date": depart, "return_date": returning,
+    return {**demo, "origin": origin, "destination": destination, "depart_date": depart, "return_date": returning,
             "travelers": travelers, "mode": mode, "currency": "USD", "scope": "primary", "card_name": card_name,
             "card_multiplier": multiplier, "point_value_cents": cpp, "award_points_balance": points,
             "checked_bag": bool(request.get("checked_bag", False)),
@@ -271,14 +282,14 @@ def compare(query: dict[str, Any], flight_raw: list[dict], hotel_raw: list[dict]
     if best_award and best_award["economic_savings_usd"] > 0:
         recommendations.append(f"Scenario only: {best_award['kind']} award {best_award['offer_id']} uses {best_award['points']:,} points + ${best_award['fees_usd']:,.2f} cash fees. Its economic cost is ${best_award['award_economic_cost_usd']:,.2f}, versus ${best_award['cash_alternative_usd']:,.2f} for cash option {best_award['cash_alternative_offer_id']}. Estimated economic savings: ${best_award['economic_savings_usd']:,.2f}. With the other trip component paid in cash, trip cash outlay is ${best_award['trip_cash_outlay_usd']:,.2f} and economic cost is ${best_award['trip_economic_cost_usd']:,.2f}. Compare fare/room conditions; verify inventory and program eligibility. Earned points are excluded from this comparison.")
     elif complete:
-        recommendations.append("No affordable award with complete fee information beats the lowest modeled cash combination at your point valuation.")
+        recommendations.append("No single award with complete fees funded by the shared balance beats the lowest modeled cash combination at your point valuation.")
     if not flights or not hotels:
         recommendations.append("Incomplete trip results: no flight or hotel match for part of this search. Do not describe the total as a complete trip quote.")
     all_warnings = list(warnings or [])
     if flights and hotels and not complete:
         all_warnings.append("Required fees are unknown. The known trip estimate is not a complete all-in price; award recommendations are withheld.")
     if best_award:
-        all_warnings.append("Only one redemption is modeled. The entered balance is a scenario, not a verified program balance or proof of transfer eligibility. Fare and room conditions may differ.")
+        all_warnings.append("The single-award comparison uses only the shared balance. The entered balance is a scenario, not a verified program balance or proof of transfer eligibility. Fare and room conditions may differ.")
     if query["mode"] == "demo":
         all_warnings.insert(0, "Fictional demo. These prices and points examples cannot be booked.")
     else:
@@ -289,6 +300,12 @@ def compare(query: dict[str, Any], flight_raw: list[dict], hotel_raw: list[dict]
                         "price_complete": complete,
                         "known_trip_cash_usd": total if flights and hotels else None,
                         "modeled_trip_cash_usd": total if complete else None,
+                        "award_combinations": compare_demo(
+                            flights, hotels, {"demo_pool": query["award_points_balance"],
+                                              "Demo Miles": query.get("demo_miles", 0),
+                                              "Demo Hotel Points": query.get("demo_hotel", 0)},
+                            query["point_value_cents"], stepped=query.get("demo_stepped", False)
+                        ) if complete and query["mode"] == "demo" else None,
                         "best_illustrative_award": best_award,
                         "comparison_illustrative_award": comparison_award,
                         "modeled_points_earned_if_cash": (lowest_flight["reward_points_earned"] if lowest_flight else 0) + (lowest_hotel["reward_points_earned"] if lowest_hotel else 0),
