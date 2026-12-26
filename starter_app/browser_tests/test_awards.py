@@ -88,6 +88,40 @@ class AwardBrowserTests(unittest.TestCase):
         self.assertEqual(result.value.status, 200)
         expect(page.locator("#results")).to_have_attribute("aria-busy", "false")
 
+    def test_live_matrix_preview_coverage_and_edit(self):
+        def provider(params, key, **kwargs):
+            if params["engine"] == "google_hotels":
+                return {"properties": [{"name": "Test", "total_rate": {"extracted_lowest": 100}}]}
+            price = 50 if "DAL" in params.values() else 125
+            return {"best_flights": [{"price": price}]}
+
+        for mobile in (True, False):
+            page = self.open_demo(mobile)
+            with patch.dict(os.environ, SERPAPI_KEY="fake"), patch(
+                    "travel.providers._request", side_effect=provider) as calls:
+                page.locator("#mode").select_option("live")
+                expect(page.locator("#scopePreview")).to_contain_text("DFW ↔ JFK")
+                page.locator("#originMetro").check()
+                page.locator("#flexDays").select_option("2")
+                preview = page.locator("#scopePreview")
+                expect(preview).to_contain_text("3 of 5 departure dates fit")
+                page.locator("#destinationMetro").check()
+                expect(preview).to_contain_text("6 of 30")
+                expect(preview).to_contain_text("Only your original dates fit")
+                page.locator("#destinationMetro").uncheck()
+                expect(preview).to_contain_text("6 of 10")
+                expect(preview).not_to_contain_text("Only your original dates fit")
+                calls.assert_not_called()
+                self.search(page)
+                self.assertEqual(calls.call_count, 15)
+                expect(page.locator("#coverage")).to_contain_text("6 of 10 attempted")
+                expect(page.locator("#coverage")).to_contain_text("unsearched")
+                expect(page.locator("#coverage .chosen")).to_contain_text("$200.00")
+                expect(page.locator("#tripRoute")).to_contain_text("DAL")
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                page.locator("#origin").fill("SFO")
+                expect(page.locator("#coverage")).to_be_empty()
+
     def test_demo_layouts(self):
         page = self.open_demo(False)
         for width in (320, 375, 768, 1440):

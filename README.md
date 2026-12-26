@@ -57,9 +57,11 @@ The award scenario uses points for one part of the trip. Add the remaining cash 
 
 Read the [provider guide](docs/PROVIDER_INTEGRATION.md) first. SerpApi requests can use quota and incur charges. Copy [the example](starter_app/.env.example) to `starter_app/.env`, set your authorized `SERPAPI_KEY` and restart the server. Keep that file private. Select **Live listing**, enter your trip and click **Search and compare**.
 
-**Refresh prices** bypasses saved results and may use up to four provider requests. The listing age reflects retrieval and provider processing times. The underlying quote time is unknown.
+For a flexible trip, enter a list such as `DFW, DAL` or include nearby airports for Dallas, New York or Tokyo. Move both dates together by up to two days. Review the resolved airports, planned departures and request limit before searching. The grid compares known costs only for trips with both flights and a stay. Check overnight arrivals and budget separately for ground transfers.
 
-Local reuse is off by default. If your provider agreement allows it, set `FAREFORGE_CACHE_SECONDS=120` in `starter_app/.env` and restart. Change your point valuation and choose **Search and compare** again. An eligible cache hit shows zero requests. Open **Price breakdown and source** to see the updated estimate after rewards. Changing dates or using an expired entry requires a new lookup.
+**Refresh prices** bypasses saved results. Ordinary searches allow up to four provider requests. Expanded searches allow up to 15 and use only the first hotel page. The listing age reflects retrieval and provider processing times. The underlying quote time is unknown.
+
+Local reuse for ordinary searches is off by default. If your provider agreement allows it, set `FAREFORGE_CACHE_SECONDS=120` in `starter_app/.env` and restart. Change your point valuation and choose **Search and compare** again. An eligible cache hit shows zero requests. Open **Price breakdown and source** to see the updated estimate after rewards. Changing dates or using an expired entry requires a new lookup.
 
 FareForge combines two one-way flight searches and retrieves hotel listings. Verify the itinerary, room conditions, cancellation rules and total at checkout.
 

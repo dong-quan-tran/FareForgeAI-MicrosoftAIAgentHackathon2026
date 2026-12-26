@@ -156,13 +156,27 @@
                 issuer-specific earn rates, partner transfers or award inventory.
               </p>
             </details>
+            <div id="flexOptions" hidden>
+              <p class="input-note">Use one airport or list up to three per field, separated by commas. City names use the primary airport by default.</p>
+              <label><input type="checkbox" id="originMetro" /> Include nearby departure airports</label>
+              <label><input type="checkbox" id="destinationMetro" /> Include nearby arrival airports</label>
+              <label>Move both dates together
+                <select id="flexDays">
+                  <option value="0">Exact dates</option>
+                  <option value="1">Up to 1 day earlier or later</option>
+                  <option value="2">Up to 2 days earlier or later</option>
+                </select>
+              </label>
+              <p id="scopePreview" role="status"></p>
+              <p class="input-note">Same airports on return. Ground transfer costs are unknown and excluded.</p>
+            </div>
             <p id="editNotice" role="status"></p>
             <button id="searchButton" class="primary" type="submit">
               Search and compare <span>→</span>
             </button>
             <div id="refreshControls" hidden>
               <button type="submit" id="refreshPrices" aria-describedby="refreshCost">Refresh prices</button>
-              <span id="refreshCost">Bypasses saved prices and may use up to four provider requests.</span>
+              <span id="refreshCost">Bypasses saved prices and can use the full request limit shown above.</span>
             </div>
           </form>
           <div class="scenarios">
@@ -214,6 +228,7 @@
         </div>
         <div id="modeBanner" class="mode-banner" role="note"></div>
         <p id="providerInfo" role="status"></p>
+        <div id="coverage"></div>
         <div id="recommendations"></div>
         <div class="two-results">
           <div>

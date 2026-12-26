@@ -24,7 +24,7 @@ from .airline_points import top_compatible as top_compatible_flights
 from .hotel_points import TOP_HOTELS, card_count as hotel_card_count, top_compatible
 
 ENDPOINT = "https://serpapi.com/search.json"
-HOTEL_SEARCH_NAMES = {"NYC": "New York City hotels", "TYO": "Tokyo hotels", "LAS": "Las Vegas hotels"}
+HOTEL_SEARCH_NAMES = {"DALLAS": "Dallas hotels", "NYC": "New York City hotels", "TYO": "Tokyo hotels", "LAS": "Las Vegas hotels"}
 CITY_PRIMARY_AIRPORT = {"DALLAS": "DFW", "NYC": "JFK", "NEW YORK": "JFK", "TYO": "HND", "TOKYO": "HND", "LAS VEGAS": "LAS"}
 FLIGHT_SOURCE = "Google Flights search via SerpApi"
 HOTEL_SOURCE = "Google Hotels search via SerpApi"
@@ -78,6 +78,7 @@ class SearchBudget:
     """One deadline and four attempts, including any retry or second page."""
 
     limit = 4
+    expanded = False
 
     def __init__(self, *, pool=None, refresh=False, deadline=20, clock=monotonic, sleep=time.sleep):
         self.pool = pool
@@ -460,7 +461,7 @@ def _live_hotels(query, key, details, budget, params, response):
             if hotel:
                 hotel.update(provider_processed_utc=_processed(response), quote_utc=None)
                 priced.append(hotel)
-        if page == 1 or qualifying >= TOP_HOTELS:
+        if budget.expanded or page == 1 or qualifying >= TOP_HOTELS:
             break
         pagination = response.get("serpapi_pagination", {})
         token = pagination.get("next_page_token") if isinstance(pagination, dict) else None
@@ -526,7 +527,8 @@ def live_offers(query: dict, *, budget: SearchBudget | None = None,
         flights = search("flight", lambda: _live_flights(query, details, out(), back()))
         hotels = search("hotel", lambda: _live_hotels(query, key, details, budget, params, first()))
     finally:
-        budget.cancel_pending()
+        if not budget.expanded:
+            budget.cancel_pending()
     if len(errors) == 2:
         raise ProviderError("upstream_failure", "Live search failed for " + " and ".join(errors))
     warnings = notes + [
@@ -535,7 +537,7 @@ def live_offers(query: dict, *, budget: SearchBudget | None = None,
         "Flight prices were searched for 1 adult and multiplied by the traveler count. Seats for the whole party are not confirmed.",
         "Bag fees are not supplied by this live search. They are shown as Unknown and are NOT included in any price. Do not call this the all-in cheapest price.",
         "Hotel prices are search-listing estimates. Room type, occupancy, cancellation terms and resort/mandatory fees are not confirmed.",
-        "City searches currently choose one primary airport rather than scanning all nearby airports.",
+        "Each flight pairing uses the same airports in reverse. Ground transfer costs are unknown and excluded.",
         "Flight and hotel points shown in live mode are ESTIMATES (cash ÷ published cents-per-point value), not real award prices. Real award inventory, partner-airline awards and transfer bonuses are not checked.",
     ]
     return flights, hotels, warnings

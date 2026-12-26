@@ -10,6 +10,10 @@ const scenarios = {
   vegas:{origin:'DALLAS',destination:'LAS VEGAS',depart_date:'2027-05-20',return_date:'2027-05-23',travelers:2,carry_on:true,checked_bag:false}
 };
 const getRequest = () => ({
+  ...(el('mode').value==='live' ? {
+    origin_metro:el('originMetro').checked,destination_metro:el('destinationMetro').checked,
+    flex_days:Number(el('flexDays').value)
+  } : {}),
   origin:el('origin').value.trim(),destination:el('destination').value.trim(),
   depart_date:el('departDate').value,return_date:el('returnDate').value,
   travelers:Number(el('travelers').value),mode:el('mode').value,
@@ -33,9 +37,58 @@ el('tripForm').addEventListener('submit',event=>{
   doSearch(event.submitter===el('refreshPrices'));
 });
 function refreshControls(){
+  el('flexOptions').hidden=el('mode').value!=='live';
   el('refreshControls').hidden=el('mode').value!=='live';
 }
 el('mode').addEventListener('change',refreshControls);
+
+let previewVersion=0, previewKey=null;
+async function previewScope(){
+  const version=++previewVersion;
+  previewKey=null;
+  const request=getRequest();
+  if(request.mode!=='live')return;
+  const preview=el('scopePreview');
+  preview.textContent='Checking airports and request limit…';
+  try{
+    const response=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
+    const plan=await response.json();
+    if(version!==previewVersion)return;
+    if(!response.ok)throw new Error(plan.error);
+    const count=plan.rows.filter(row=>row.planned).length;
+    const projection=count<plan.rows.length?' Full coverage would use '+plan.projected+' requests.':'';
+    const starts=[...new Set(plan.rows.filter(row=>row.planned).map(row=>row.depart_date))];
+    const requested=new Set(plan.rows.map(row=>row.depart_date)).size;
+    let dateWarning='';
+    if(starts.length<requested){
+      dateWarning=starts.length===1
+        ? ' Only your original dates fit the request limit. Choose fewer airports to compare other dates.'
+        : ' '+starts.length+' of '+requested+' departure dates fit the request limit. Choose fewer airports to compare more dates.';
+    }
+    const dates=plan.rows.length>1?' Planned departures · '+starts.join(', ')+'.':'';
+    preview.textContent=plan.origins.join(', ')+' ↔ '+plan.destinations.join(', ')+
+      ' · '+count+' of '+plan.rows.length+' combinations planned · up to '+plan.limit+' provider requests.'+dateWarning+projection+dates;
+    previewKey=JSON.stringify(request);
+  }catch(error){
+    if(version===previewVersion)preview.textContent=error.message;
+  }
+}
+el('tripForm').addEventListener('input',previewScope);
+
+function showCoverage(matrix){
+  if(!matrix)return;
+  const rows=matrix.rows.map((row,index)=>{
+    const selected=index===matrix.selected;
+    return `<tr class="${selected?'chosen':''}"><th scope="row">${safe(row.origin)} ↔ ${safe(row.destination)}${selected?' · Shown':''}</th>
+      <td>${safe(row.depart_date)} to ${safe(row.return_date)}${row.arrival_change?' · Check arrival day':''}</td>
+      <td>${row.price===null?'—':money(row.price)}</td><td>${safe(row.status)}</td></tr>`;
+  }).join('');
+  const note=matrix.successful?'Showing the lowest known flight + stay estimate among priced combinations only. Fees and transfers may change the ranking.':'No combination returned both prices.';
+  el('coverage').innerHTML=`<p>${matrix.attempted} of ${matrix.rows.length} attempted · ${matrix.successful} priced. ${note}</p>
+    <div class="grid-scroll" tabindex="0" role="region" aria-label="Airport and date estimates">
+      <table><thead><tr><th>Airports</th><th>Stay</th><th>Known USD</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
+    </div>`;
+}
 
 /* ---------- formatting helpers (all output passes through safe()) ---------- */
 // Only provider-supplied http(s) links are rendered; anything else is dropped.
@@ -471,6 +524,7 @@ function render(data){
 }
 function clearResults(){
   el('tripContext').hidden=true;
+  el('coverage').replaceChildren();
   el('providerInfo').textContent='';
   for(const kind of Object.keys(lists))el(kind+'Filters').hidden=true;
   el('warnings').textContent='';
@@ -494,6 +548,11 @@ el('tripForm').addEventListener('input',()=>{
 async function doSearch(refresh=false){
   refreshControls();
   const request=getRequest();
+  if(request.mode==='live' && previewKey!==JSON.stringify(request)){
+    await previewScope();
+    if(previewKey)el('editNotice').textContent='Review the request limit, then search again.';
+    return;
+  }
   if(refresh && request.mode==='live')request.refresh=true;
   el('refreshPrices').disabled=true;
   el('editNotice').textContent='';
@@ -513,6 +572,7 @@ async function doSearch(refresh=false){
       return;
     }
     if(!response.ok)throw new Error(payload.error||'Search failed');
+    showCoverage(payload.matrix);
     render(payload);
     const label=payload.partial_results?'Partial results':'Search complete';
     el('status').textContent=`${label} • ${payload.query.mode==='demo'?'Fictional demo':'Live listing · unverified'} • prices in USD`;
