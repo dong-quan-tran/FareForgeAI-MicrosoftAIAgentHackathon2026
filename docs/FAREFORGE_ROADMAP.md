@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-26 · **Stage** v2.0 complete, v2.1 in progress · **Next task** FF-13
+**Last reviewed** 2026-12-26 · **Stage** v2.0 complete, v2.1 in progress · **Next task** FF-14 (optional)
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -14,7 +14,7 @@ Help travelers answer three questions. What will this trip cost for my entire pa
 
 The first release should earn trust on a small set of searches. A traveler should be able to reproduce the arithmetic, see which listings were considered, and distinguish an award quote from an estimate derived from a cash price. Wider coverage and conversational search come after those guarantees hold.
 
-**Next deliverable** — stage the offline demo with bounded traffic, readiness checks and a tested rollback. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
+**Next deliverable** — let travelers explicitly save and delete a trip on this device. Keep prices separate and refresh them before showing current results. Keep the existing offline demo working. The remaining releases are proposals, sequenced by dependency. Version numbers describe milestones and do not imply published releases or deadlines.
 
 ### Resume here at the beginning of each session
 
@@ -42,7 +42,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-10 | Per-program balances and transfer rules | FF-01 | [PR #10](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/10) merged, [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51877461445). Authorized export pending |
 | [x] | FF-11 | Multi-redemption optimizer | FF-10 | [PR #11](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/11) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51879538364), 243 independent comparisons |
 | [x] | FF-12 | Conversational trip planning | FF-07, FF-09, FF-11 | [PR #12](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/12) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51884570744), [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51884046874), 36 offline planner cases |
-| [ ] | FF-13 | Deployment readiness | FF-05, FF-08 | Loopback rollback passed. Docker rehearsal pending |
+| [x] | FF-13 | Deployment readiness | FF-05, FF-08 | [PR #14](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/14) merged, [Docker rollback passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51932778113) |
 | [ ] | FF-14 | Optional saved trips and alerts | FF-13 | Opt-in lifecycle and deletion tests |
 
 ## 2. Baseline and evidence
@@ -349,17 +349,24 @@ The portability script runs all Python tests and rejects any local .env file in 
 | D10 | Compare rounded totals after grouping legs by destination. Prefer direct bookings on ties | Revisit exhaustive comparisons before expanding beyond two legs |
 | D11 | Keep the combined demo comparison separate from single-award recommendations | Charge existing points spent plus shared points transferred. Give rounded leftovers no credit. |
 | D12 | Parse a limited English vocabulary locally and use only the current comparison for prices | Review external data use, latency and costs before adding a model |
+| D13 | Run the demo in isolation on an ephemeral Docker runner with no paid calls | Revisit hosting and funding before any public deployment |
 
 **Questions for later milestones**
 
 - Before deployment, verify account-specific storage permission, quotas and measured provider latency. Local reuse defaults to off.
 - Assign a catalog maintenance owner and confirm an authorized export for Chase and Amex before claiming current rates.
 - Before adding any hosted model, choose a provider and agree on budget and permitted fields. Keep the local planner as a fallback.
-- Before FF-13, choose a host and decide whether public live searches are funded. Default to a demo-only public experience until that decision.
+- Before public launch, choose a host and confirm funding, provider permissions and operational ownership. Private staging remains demo-only.
 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-26 · FF-13 complete, FF-14 next
+
+- [PR #13](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/13) tightened planner date and stay validation. [PR #14](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/14) merged FF-13 at [3da1cd5](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/commit/3da1cd51b8f166f9c65202d81fd959ec6e1aa82a). [Main checks](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51932778105) passed on both Python versions, Chromium and Windows. The run includes 131 Python tests and 20 browser tests.
+- [Private Docker rehearsal](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51932778113) on GitHub Actions produced the same build context twice, SHA256 `6c7eb75f3fa7e6837b475527d6b5db175d76fb869c2d247e6ed2c4a91ba44e00`. The runner restored image `sha256:f71ba5ebc9ec78ff77e3b158f7997b5d164b2a8511b3f7dc1dc88f9b79d519de`. Missing inventory failed readiness and search while health remained available. The fictional New York trip returned $1,003 before and after rollback. Event checks confirmed zero provider calls. No public deployment or retained image. See the [runbook](STAGING.md).
+- **Resume here** — FF-14 is optional and unstarted. Begin with explicit device-local save, restore and erase. Test that restoring a query leaves old prices cleared and makes no paid call. Keep alerts opt-in and use a fake clock and local delivery sink. Live transfer verification still requires an authorized source.
 
 ### 2026-12-26 · FF-13 private rehearsal
 
