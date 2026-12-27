@@ -213,6 +213,44 @@
               <span id="refreshCost">Bypasses saved prices and can use the full request limit shown above.</span>
             </div>
           </form>
+          <section class="saved-searches" aria-labelledby="savedTitle">
+            <h3 id="savedTitle">Saved searches</h3>
+            <p class="input-note">Save trip details in this browser only. Anyone using this browser profile can see them. Listed prices, planner budgets and rewards are excluded. An optional alert saves its own target and schedule.</p>
+            <label>Saved trips<select id="savedTrips" disabled></select></label>
+            <div class="scenario-buttons">
+              <button type="button" id="saveTrip">Save this search</button>
+              <button type="button" id="restoreTrip" disabled>Restore</button>
+              <button type="button" id="eraseTrip" disabled>Erase</button>
+            </div>
+            <p id="savedStatus" role="status"></p>
+            <details id="alertOptions" hidden>
+              <summary>Price alerts</summary>
+              <p id="alertTrip"></p>
+              <p class="input-note">Checks run while this page is open. Notices appear here only. Closing the page pauses checks. Erasing the trip cancels its alert.</p>
+              <form id="alertForm">
+                <label>Party cash target (USD)
+                  <input type="number" id="alertLimit" min="0.01" max="100000000" step="0.01" required placeholder="At or below" />
+                </label>
+                <div class="grid2">
+                  <label>Check every<select id="alertEvery">
+                    <option value="24">24 hours</option><option value="12">12 hours</option><option value="6">6 hours</option>
+                  </select></label>
+                  <label>Stop after<select id="alertDays">
+                    <option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option>
+                  </select></label>
+                </div>
+                <div id="liveAlertTerms" hidden>
+                  <p class="input-note">Live prices often omit fees. Complete totals only by default. Four checks maximum per browser profile in 24 hours. Each check can use up to four paid provider requests, starting now.</p>
+                  <label class="check"><input id="subtotalAlert" type="checkbox" /> Watch the known subtotal instead. Extra fees may apply.</label>
+                  <label class="check"><input id="paidAlert" type="checkbox" /> I agree to automatic paid checks for this trip.</label>
+                </div>
+                <button id="enableAlert" type="submit">Enable price alert</button>
+              </form>
+              <p id="alertState" role="status"></p>
+              <button type="button" id="cancelAlert" hidden>Cancel alert</button>
+            </details>
+            <ul id="alertInbox" aria-live="polite" aria-label="Price alerts"></ul>
+          </section>
           <div class="scenarios">
             <p>
               Demo trips reset travel details and bags. Your rewards settings
@@ -429,6 +467,7 @@
       ><span>Local-first • No payments • Verify before booking</span>
     </footer>
     <script src="/planner.js"></script>
+    <script src="/alerts.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

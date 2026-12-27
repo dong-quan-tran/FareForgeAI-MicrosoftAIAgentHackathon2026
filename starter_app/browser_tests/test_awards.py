@@ -227,6 +227,260 @@ class AwardBrowserTests(unittest.TestCase):
                 for total in page.locator(".payment-comparison strong, .offer .cost").all():
                     self.assertTrue(total.evaluate("node => node.scrollWidth <= node.clientWidth"))
 
+    def alert_page(self, live=False):
+        page = self.open_demo(False)
+        page.clock.install(time="2027-01-01T00:00:00Z")
+        page.reload()
+        expect(page.locator("#recommendations")).to_contain_text("$1,003.00")
+        if live:
+            page.locator("#mode").select_option("live")
+            expect(page.locator("#scopePreview")).to_contain_text("provider requests")
+        page.locator("#saveTrip").click()
+        page.locator("#alertOptions summary").click()
+        return page
+
+    def test_alert_live_consent_budget_and_freshness(self):
+        page = self.alert_page(live=True)
+        calls = []
+
+        def quote(route):
+            q = route.request.post_data_json
+            calls.append(q)
+            now = page.evaluate("new Date().toISOString()")
+            item = dict(price_complete=False, total_cash_usd=450, data_status="LIVE SEARCH ESTIMATE",
+                        observed_utc=now, origin=q["origin"], destination=q["destination"],
+                        depart_date=q["depart_date"], return_date=q["return_date"],
+                        checkin=q["depart_date"], checkout=q["return_date"])
+            query = dict(q, currency="USD")
+            if len(calls) == 2:
+                item["observed_utc"] = "2026-12-01T00:00:00Z"
+            if len(calls) == 3:
+                query["checked_bag"] = not q["checked_bag"]
+            route.fulfill(json=dict(query=query, flights=[dict(item, id="F")], hotels=[dict(item, id="H")],
+                                    summary=dict(known_trip_cash_usd=900, flight_offer_id="F", hotel_offer_id="H",
+                                                 price_complete=False, modeled_trip_cash_usd=None),
+                                    provider_search=dict(status="complete", cache="refresh")))
+
+        page.route("**/api/search", quote)
+        page.locator("#alertLimit").fill("950")
+        page.locator("#enableAlert").click()
+        self.assertEqual(calls, [])
+        page.locator("#paidAlert").check()
+        page.locator("#enableAlert").click()
+        state = page.locator("#alertState")
+        expect(state).to_contain_text("No fresh")
+        expect(page.locator("#alertInbox li")).to_have_count(0)
+        page.locator("#cancelAlert").click()
+        expect(state).to_contain_text("cancelled")
+        page.locator("#alertLimit").fill("950")
+        page.locator("#alertEvery").select_option("6")
+        page.locator("#alertDays").select_option("7")
+        page.locator("#paidAlert").check()
+        page.locator("#subtotalAlert").check()
+        page.locator("#enableAlert").click()
+        expect(state).to_contain_text("Checks completed · 1")
+        for count in (2, 3):
+            expect(page.locator("#alertInbox li")).to_have_count(0)
+            page.clock.fast_forward("06:01:00")
+            expect(state).to_contain_text(f"Checks completed · {count}")
+        expect(page.locator("#alertInbox li")).to_contain_text("Known subtotal")
+        self.assertTrue(all(q["refresh"] and q["origin"] == "DFW" and q["destination"] == "JFK" for q in calls))
+        page.clock.fast_forward("06:01:00")
+        expect(state).to_contain_text("Check limit reached")
+        self.assertEqual(len(calls), 4)
+        page.locator("#cancelAlert").click()
+        expect(page.locator("#alertInbox li")).to_have_count(0)
+        page.clock.fast_forward("12:00:00")
+        self.assertEqual(len(calls), 4)
+
+    def test_alert_deletion_during_check(self):
+        page = self.alert_page()
+        held = []
+        page.route("**/api/search", lambda route: held.append((route, route.fetch())))
+        page.locator("#alertLimit").fill("1500")
+        with page.expect_request(self.origin + "/api/search"):
+            page.locator("#enableAlert").click()
+        page.locator("#eraseTrip").click()
+        expect(page.locator("#savedStatus")).to_contain_text("erased")
+        route, response = held[0]
+        route.fulfill(response=response)
+        page.clock.fast_forward(2 * 86400000)
+        expect(page.locator("#alertOptions")).to_be_hidden()
+        expect(page.locator("#alertInbox li")).to_have_count(0)
+        self.assertEqual(len(held), 1)
+        self.assertFalse(page.evaluate("Object.keys(localStorage).some(k=>k.startsWith('fareforge.trip.'))"))
+
+    def test_alert_tabs_share_one_check_and_cancel(self):
+        page = self.alert_page()
+        page.locator("#alertLimit").fill("1200")
+        page.locator("#alertEvery").select_option("6")
+        page.locator("#enableAlert").click()
+        expect(page.locator("#alertInbox li")).to_have_count(1)
+        second = page.context.new_page()
+        second.goto(self.origin)
+        expect(second.locator("#recommendations")).to_contain_text("$1,003.00")
+        second.locator("#alertOptions summary").click()
+        expect(second.locator("#alertState")).to_contain_text("Checks completed · 1")
+        calls = []
+        page.context.on("request", lambda r: calls.append(r.url) if r.url.endswith("/api/search") else None)
+        page.clock.fast_forward("06:01:00")
+        for tab in (page, second):
+            expect(tab.locator("#alertState")).to_contain_text("Checks completed · 2")
+        self.assertEqual(len(calls), 1)
+        second.locator("#cancelAlert").click()
+        expect(page.locator("#cancelAlert")).to_be_hidden()
+        expect(page.locator("#alertInbox li")).to_have_count(0)
+        page.clock.fast_forward("06:01:00")
+        self.assertEqual(len(calls), 1)
+
+    def test_alert_survives_resave_and_reload(self):
+        page = self.alert_page()
+        page.locator("#alertLimit").fill("1500")
+        page.locator("#alertDays").select_option("7")
+        page.locator("#enableAlert").click()
+        expect(page.locator("#alertInbox li")).to_have_count(1)
+        page.locator("#saveTrip").click()
+        expect(page.locator("#savedStatus")).to_contain_text("Saved in")
+        page.reload()
+        expect(page.locator("#alertState")).to_contain_text("Checks completed · 1")
+        page.clock.fast_forward(86460000)
+        expect(page.locator("#alertState")).to_contain_text("Checks completed · 2")
+        expect(page.locator("#alertInbox li")).to_have_count(0)
+        page.locator("#eraseTrip").click()
+        expect(page.locator("#savedStatus")).to_contain_text("erased")
+        page.clock.fast_forward(86460000)
+        expect(page.locator("#savedTrips")).to_be_disabled()
+
+    def test_alert_crossings_and_expiry(self):
+        for mobile in (False, True):
+            with self.subTest(mobile=mobile):
+                page = self.open_demo(mobile)
+                page.clock.install(time="2027-01-01T00:00:00Z")
+                page.reload()
+                expect(page.locator("#recommendations")).to_contain_text("$1,003.00")
+                calls = []
+                quotes = [1003, 1003, None, 1003, 1010, 1003]
+
+                def quote(route):
+                    calls.append(route.request.post_data_json)
+                    response = route.fetch()
+                    data = response.json()
+                    price = quotes.pop(0)
+                    data["summary"]["modeled_trip_cash_usd"] = price
+                    if price is None:
+                        data["summary"]["price_complete"] = False
+                    else:
+                        data["summary"]["known_trip_cash_usd"] = price
+                        data["flights"][0]["total_cash_usd"] += price - 1003
+                    route.fulfill(response=response, json=data)
+
+                page.route("**/api/search", quote)
+                page.locator("#saveTrip").click()
+                self.assertEqual(page.locator("#alertLimit").count(), 1)
+                page.locator("#alertOptions summary").click()
+                page.locator("#alertLimit").fill("1003")
+                page.locator("#alertEvery").select_option("6")
+                page.locator("#alertDays").select_option("7")
+                self.assertEqual(calls, [])
+                page.locator("#enableAlert").click()
+                notices = page.locator("#alertInbox li")
+                expect(notices).to_have_count(1)
+                expect(notices.first).to_contain_text("$1,003.00")
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                for count, expected in enumerate((1, 1, 1, 1, 2), 2):
+                    page.clock.fast_forward("06:01:00")
+                    expect(page.locator("#alertState")).to_contain_text(f"Checks completed · {count}")
+                    expect(notices).to_have_count(expected)
+                self.assertEqual(len(calls), 6)
+                self.assertNotIn("card_name", calls[0])
+                page.clock.fast_forward(7 * 86400000)
+                expect(page.locator("#alertState")).to_contain_text("Expired")
+                self.assertEqual(len(calls), 6)
+
+    def test_saved_search_lifecycle(self):
+        for mobile in (True, False):
+            with self.subTest(mobile=mobile):
+                page = self.open_demo(mobile)
+                self.assertEqual(page.locator("#saveTrip").count(), 1)
+                self.assertEqual(page.evaluate("localStorage.length"), 0)
+                page.locator("#cardName").fill("Private card")
+                page.locator("#pointsBalance").fill("87329")
+                page.locator("#mode").select_option("live")
+                page.locator("#origin").fill("DFW")
+                page.locator("#originMetro").check()
+                page.locator("#flexDays").select_option("1")
+                page.locator("#nonstop").check()
+                page.locator("#saveTrip").click()
+                page.locator("#saveTrip").click()
+                expect(page.locator("#restoreTrip")).to_be_enabled()
+                expect(page.locator("#savedTrips option")).to_have_count(1)
+                stored = page.evaluate("JSON.stringify(localStorage)")
+                for private in ("Private card", "87329", "total_cash", "wallet", "message"):
+                    self.assertNotIn(private, stored)
+                page.reload()
+                expect(page.locator("#recommendations")).to_contain_text("$1,003.00")
+                searches = []
+                page.on("request", lambda r: searches.append(r.url) if r.url.endswith("/api/search") else None)
+                page.locator("#restoreTrip").click()
+                expect(page.locator("#scopePreview")).to_contain_text("provider requests")
+                expect(page.locator("#origin")).to_have_value("DFW")
+                expect(page.locator("#nonstop")).to_be_checked()
+                expect(page.locator("#originMetro")).to_be_checked()
+                expect(page.locator("#flexDays")).to_have_value("1")
+                expect(page.locator("#recommendations")).to_be_empty()
+                expect(page.locator("#results article")).to_have_count(0)
+                self.assertEqual(searches, [])
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                page.locator("#eraseTrip").click()
+                expect(page.locator("#savedStatus")).to_contain_text("erased")
+                self.assertEqual(page.evaluate("localStorage.length"), 0)
+                page.reload()
+                expect(page.locator("#restoreTrip")).to_be_disabled()
+
+    def test_saved_search_invalid_storage_and_isolation(self):
+        page = self.open_demo(False)
+        page.evaluate("""() => {
+          localStorage.setItem('other', 'keep');
+          localStorage.setItem('fareforge.trip.v1.broken', '{');
+        }""")
+        page.reload()
+        page.locator("#restoreTrip").click()
+        expect(page.locator("#savedStatus")).to_contain_text("unavailable")
+        page.locator("#eraseTrip").click()
+        expect(page.locator("#savedStatus")).to_contain_text("erased")
+        self.assertEqual(page.evaluate("localStorage.getItem('other')"), "keep")
+        page.locator("#returnDate").fill("2027-03-10")
+        page.locator("#saveTrip").click()
+        expect(page.locator("#savedStatus")).to_contain_text("Check the route")
+        page.locator("#returnDate").fill("2027-03-15")
+        page.locator("#saveTrip").click()
+        other = self.open_demo(False)
+        expect(other.locator("#restoreTrip")).to_be_disabled()
+        other.add_init_script("""Object.defineProperty(window, 'localStorage', {
+            get() { throw new Error('Storage blocked'); }
+        });""")
+        other.reload()
+        expect(other.locator("#savedStatus")).to_contain_text("unavailable")
+        other.locator("#saveTrip").click()
+        expect(other.locator("#savedStatus")).to_contain_text("Could not save")
+        self.search(other)
+        expect(other.locator("#recommendations")).to_contain_text("$1,003.00")
+
+    def test_saved_search_invalidates_pending_results(self):
+        page = self.open_demo(False)
+        page.locator("#saveTrip").click()
+        held = []
+        page.route("**/api/search", lambda route: held.append((route, route.fetch())))
+        with page.expect_request(self.origin + "/api/search"):
+            page.locator('[data-case="tokyo"]').click()
+        page.locator("#restoreTrip").click()
+        expect(page.locator("#destination")).to_have_value("NYC")
+        route, response = held[0]
+        with page.expect_event("requestfinished", predicate=lambda req: req == route.request):
+            route.fulfill(response=response)
+        expect(page.locator("#recommendations")).to_be_empty()
+        expect(page.locator("#searchButton")).to_be_enabled()
+
     def test_planner_v1(self):
         page = self.open_demo(False)
         cases = json.loads((Path(__file__).resolve().parents[2] / "evaluation/planner_v1.json").read_text(encoding="utf-8"))

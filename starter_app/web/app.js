@@ -836,3 +836,123 @@ el('plannerForm').onsubmit=event=>{
 };
 
 doSearch();
+
+// Persist only explicitly selected travel fields. Never serialize the form or a response.
+function setupSavedSearches(){
+  const prefix='fareforge.trip.v1.';
+  const list=el('savedTrips'), status=el('savedStatus');
+  const unavailable='Browser storage is unavailable. You can still search.';
+  const fields=['origin','destination','departDate','returnDate','travelers','mode',
+    'carryOn','checkedBag','nonstop','originMetro','destinationMetro','flexDays'];
+
+  function readForm(){
+    const trip={};
+    for(const id of fields){
+      const input=el(id);
+      trip[id]=input.type==='checkbox'?input.checked:input.value.trim();
+    }
+    if(trip.mode==='demo'){
+      trip.originMetro=trip.destinationMetro=false;
+      trip.flexDays='0';
+    }
+    return trip;
+  }
+
+  function valid(trip){
+    if(!trip || !fields.every(id=>{
+      const input=el(id), value=trip[id];
+      if(input.type==='checkbox')return typeof value==='boolean';
+      if(typeof value!=='string' || !value)return false;
+      if(input.tagName==='SELECT')return [...input.options].some(o=>!o.disabled && o.value===value);
+      const copy=input.cloneNode();
+      copy.value=value;
+      return copy.value===value && copy.validity.valid;
+    }))return false;
+    return trip.origin.length<=30 && trip.destination.length<=40 &&
+      trip.origin.toUpperCase()!==trip.destination.toUpperCase() && trip.returnDate>trip.departDate;
+  }
+
+  function load(key){
+    try{
+      const entry=JSON.parse(localStorage.getItem(key));
+      if(valid(entry?.trip) && Number.isSafeInteger(entry.savedAt) &&
+         Number.isFinite(new Date(entry.savedAt).getTime()))return entry;
+    }catch(error){
+      if(!(error instanceof SyntaxError))throw error;
+    }
+    return null;
+  }
+
+  function refresh(selected=list.value){
+    list.replaceChildren();
+    try{
+      const entries=Object.keys(localStorage).filter(key=>key.startsWith(prefix))
+        .map(key=>({key,entry:load(key)})).sort((a,b)=>(b.entry?.savedAt||0)-(a.entry?.savedAt||0));
+      for(const {key,entry} of entries){
+        const t=entry?.trip;
+        const label=t?t.origin+' → '+t.destination+' · '+t.departDate+' · '+t.mode+' · '+new Date(entry.savedAt).toLocaleString()
+          :'Unavailable search · erase to remove';
+        list.add(new Option(label,key,false,key===selected));
+      }
+    }catch{status.textContent=unavailable;}
+    const empty=!list.length;
+    if(empty)list.add(new Option('No saved searches',''));
+    list.disabled=el('restoreTrip').disabled=el('eraseTrip').disabled=empty;
+    alerts?.select();
+  }
+
+  // Serialize saved-trip mutations with schedule claims and delivery across tabs.
+  const edit=fn=>navigator.locks?navigator.locks.request('fareforge.price-alerts.v1',fn)
+    .catch(()=>{status.textContent=unavailable;}):fn();
+  el('saveTrip').onclick=()=>edit(()=>{
+    const trip=readForm();
+    if(!valid(trip)){
+      status.textContent='Check the route, dates and number of travelers before saving.';
+      return;
+    }
+    try{
+      const same=Object.keys(localStorage).find(key=>key.startsWith(prefix) &&
+        JSON.stringify(load(key)?.trip)===JSON.stringify(trip));
+      const key=same||prefix+crypto.getRandomValues(new Uint32Array(4)).join('-');
+      const alert=same?load(key)?.alert:undefined;
+      localStorage.setItem(key,JSON.stringify({trip,savedAt:Date.now(),alert}));
+      refresh(key);
+      status.textContent='Saved in this browser. No prices saved.';
+    }catch{status.textContent='Could not save. Check browser storage permissions and space.';}
+  });
+  el('restoreTrip').onclick=()=>{
+    let entry;
+    try{entry=load(list.value);}catch{status.textContent=unavailable;return;}
+    if(!entry){
+      status.textContent='This search is unavailable. You can erase it.';
+      return;
+    }
+    resetPreferences();
+    for(const id of fields){
+      const input=el(id);
+      input[input.type==='checkbox'?'checked':'value']=entry.trip[id];
+    }
+    refreshControls();
+    el('tripForm').dispatchEvent(new Event('input'));
+    status.textContent='Restored trip details. Review them and search again for prices.';
+  };
+  el('eraseTrip').onclick=()=>{
+    const key=list.value;
+    return edit(()=>{
+      try{
+        if(!key.startsWith(prefix))return;
+        localStorage.removeItem(key);
+        alerts?.forget(key);
+        refresh();
+        status.textContent='Saved search erased from this browser.';
+      }catch{status.textContent=unavailable;}
+    });
+  };
+  const alerts=typeof setupPriceAlerts==='function'?setupPriceAlerts({prefix,list,load}):null;
+  window.addEventListener('storage',event=>{
+    if(event.key===null || (event.key.startsWith(prefix) && !event.newValue))alerts?.forget(event.key);
+    if(event.key===null || event.key.startsWith(prefix))refresh();
+  });
+  refresh();
+}
+setupSavedSearches();

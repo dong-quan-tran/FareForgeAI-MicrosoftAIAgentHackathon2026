@@ -1240,3 +1240,20 @@ footer {
 #planner button[type=submit] { color: white; background: #244a94; }
 #planner p, #cashSummary { font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
 #budgetRow[hidden], #cashSummary:empty { display: none; }
+
+.saved-searches { margin-top: 1rem; border-top: 1px solid #d8e5e1; padding-top: 1rem; min-width: 0; }
+.saved-searches h3 { font-size: 1rem; margin: 0; }
+.saved-searches select { width: 100%; min-width: 0; margin-bottom: .6rem; }
+.saved-searches button { min-height: 40px; font-size: .8rem; }
+.saved-searches button:disabled { opacity: .6; cursor: default; }
+#savedStatus { font-size: .85rem; overflow-wrap: anywhere; }
+
+#alertOptions { padding: .85rem; background: #f1f7f6; border-radius: 12px; overflow-wrap: anywhere; }
+#alertOptions summary { font-weight: 700; cursor: pointer; }
+#alertOptions p, #alertInbox { font-size: .85rem; line-height: 1.5; }
+#alertOptions .check { margin-bottom: .75rem; }
+#alertOptions button { border-radius: 8px; border: 1px solid #23645c; padding: .6rem .85rem; cursor: pointer; }
+#enableAlert { background: #164f49; color: #fff; }
+#cancelAlert { background: white; color: #164f49; }
+#alertInbox { list-style: none; padding: 0; overflow-wrap: anywhere; }
+#alertInbox li { padding: .75rem; border-left: 4px solid #257362; background: #e6f4e5; margin-top: .5rem; }
