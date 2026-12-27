@@ -28,7 +28,7 @@ class StagingTests(unittest.TestCase):
     def test_demo_and_readiness(self):
         self.assertEqual(self.request("/api/ready")[0], 200)
         self.assertNotIn(b'value="live"', self.request("/")[1])
-        for path in ("/styles.css", "/app.js", "/planner.js"):
+        for path in ("/styles.css", "/app.js", "/planner.js", "/alerts.js"):
             self.assertEqual(self.request(path)[0], 200)
         code, body = self.request("/api/search", TRIP)
         self.assertEqual(code, 200)

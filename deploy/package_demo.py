@@ -12,7 +12,7 @@ FILES = [
     "travel/__init__.py", "travel/engine.py", "travel/combinations.py",
     "travel/loyalty.py", "travel/airline_points.py", "travel/hotel_points.py", "travel/rates.py",
     "data/sample_offers.json", "data/airline_points.json", "data/hotel_points.json",
-    "web/index.html", "web/app.js", "web/styles.css", "web/planner.js",
+    "web/index.html", "web/app.js", "web/styles.css", "web/planner.js", "web/alerts.js",
 ]
 
 

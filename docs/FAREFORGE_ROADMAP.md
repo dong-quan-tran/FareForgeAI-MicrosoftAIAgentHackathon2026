@@ -1,6 +1,6 @@
 # FareForge AI improvement plan
 
-**Last reviewed** 2026-12-26 · **Stage** v2.0 complete, v2.1 in progress · **Next task** FF-14 (optional)
+**Last reviewed** 2026-12-27 · **Stage** v2.0 complete, v2.1 in progress · **Next task** FF-14 in progress
 
 [Repository](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026) · [Audited source](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/tree/a09ce572efbcd7ae8fbee5b2fdf067838f5b315d) · [Test scenarios](../evaluation/test_scenarios.json) · [QA plan](QA_TEST_PLAN.md)
 
@@ -43,7 +43,7 @@ The first release should earn trust on a small set of searches. A traveler shoul
 | [x] | FF-11 | Multi-redemption optimizer | FF-10 | [PR #11](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/11) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51879538364), 243 independent comparisons |
 | [x] | FF-12 | Conversational trip planning | FF-07, FF-09, FF-11 | [PR #12](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/12) merged, [main passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51884570744), [CI passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51884046874), 36 offline planner cases |
 | [x] | FF-13 | Deployment readiness | FF-05, FF-08 | [PR #14](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/pull/14) merged, [Docker rollback passed](https://github.com/dong-quan-tran/FareForgeAI-MicrosoftAIAgentHackathon2026/actions/runs/51932778113) |
-| [ ] | FF-14 | Optional saved trips and alerts | FF-13 | Opt-in lifecycle and deletion tests |
+| [ ] | FF-14 | Optional saved trips and alerts | FF-13 | Saved searches and local alerts tested. PR pending |
 
 ## 2. Baseline and evidence
 
@@ -350,6 +350,8 @@ The portability script runs all Python tests and rejects any local .env file in 
 | D11 | Keep the combined demo comparison separate from single-award recommendations | Charge existing points spent plus shared points transferred. Give rounded leftovers no credit. |
 | D12 | Parse a limited English vocabulary locally and use only the current comparison for prices | Review external data use, latency and costs before adding a model |
 | D13 | Run the demo in isolation on an ephemeral Docker runner with no paid calls | Revisit hosting and funding before any public deployment |
+| D14 | Save explicitly selected trip fields in browser storage only | Keep price evidence, messages and financial preferences out of saved trips |
+| D15 | Run alerts in the browser with separate live consent, fixed routes and rolling quotas | Shared storage and delivery while closed require a separate design and cost review |
 
 **Questions for later milestones**
 
@@ -361,6 +363,20 @@ The portability script runs all Python tests and rejects any local .env file in 
 ## 12. Session handoff
 
 Append one dated entry per meaningful work session. Keep the latest entry first. Update the next-task line at the top. Preserve historical results even if future fixes change the numbers.
+
+### 2026-12-27 · FF-14 local alert checks
+
+- Added per-trip opt-in schedules on `feat/ff14-saved-searches`. The initial crossing test failed without alert controls. The browser now reserves a check before fetching and rechecks the schedule before delivery.
+- Local checks passed with 131 Python tests and 28 Chromium tests. The packaged demo ran at 390 and 1440 pixels with zero provider calls. Two builds produced identical inputs.
+- Test with fake time and intercepted prices. Hold a quote in flight during deletion, check cross-tab coordination, verify identical low quotes stay silent, then cross above and below the target. Verify stale, mismatched and incomplete results do not generate complete-price alerts.
+- Review [scope and limits](../README.md#optional-price-alerts) before enabling any paid checks. No real notifications or paid requests in tests. Keep FF-14 open until integration and CI.
+
+### 2026-12-27 · FF-14 local saved searches
+
+- Started `feat/ff14-saved-searches` from main snapshot `46f29d0bfe008bf5b6bcdd99d26eb0a33d48a483`. The initial browser test failed because save controls were missing.
+- Restoring a live trip previews the request budget without a paid search. Old results are cleared. The device-local record contains only trip details and save time.
+- Local checks passed with 131 Python and 23 Chromium tests, including blocked storage, deletion, profile isolation and a late search response.
+- Next, test opt-in schedules with a fake clock and a local delivery sink. Cover equivalent trips, incomplete totals, deduplication, expiry, call budgets and deletion. No real notifications.
 
 ### 2026-12-26 · FF-13 complete, FF-14 next
 

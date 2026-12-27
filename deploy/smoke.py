@@ -45,7 +45,7 @@ if not json.loads(request("/api/ready"))["ok"]:
     raise RuntimeError("Demo unavailable")
 if json.loads(request("/api/health"))["live_configured"] or b'value="live"' in request("/"):
     raise RuntimeError("Expected a demo-only deployment")
-for asset in ("/planner.js", "/app.js", "/styles.css"):
+for asset in ("/alerts.js", "/planner.js", "/app.js", "/styles.css"):
     request(asset)
 for path in ("/api/search", "/api/plan", "/api/transfers"):
     request(path, dict(trip, mode="live"), 403)

@@ -12,7 +12,7 @@ from travel.engine import compare, demo_offers, validate
 
 WEB = Path(__file__).resolve().parent / "web"
 ASSETS = {"index.html": "text/html", "app.js": "text/javascript",
-          "planner.js": "text/javascript", "styles.css": "text/css"}
+          "alerts.js": "text/javascript", "planner.js": "text/javascript", "styles.css": "text/css"}
 PROBE = dict(origin="DALLAS", destination="NYC", depart_date="2027-03-11",
              return_date="2027-03-15", mode="demo", travelers=1)
 

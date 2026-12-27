@@ -51,6 +51,22 @@ The helper recognizes a limited set of English phrases locally. It can miss deta
 
 Messages, cash budgets and live wallet entries stay in the page. For example, “50000 Chase points and 30000 Amex points” sets two separate live wallet balances. The demo still uses fictional balances. Live listing searches can incur provider charges. Budget checks cover the selected cash estimate only. Unknown fees can change the final cost.
 
+## Save a search on this device
+
+Choose **Save this search** below the form. FareForge stores the route, dates, party size, bags, nonstop preference, search mode, flexible search options and save time in this browser profile. Anyone using the same profile can see them. Saving identical details updates the timestamp. Listed prices, planner budgets, messages, card details and balances are excluded.
+
+Select a trip and choose **Restore** to refill the form. This clears earlier results and planner preferences while keeping current rewards settings. Restoring a live trip previews the request limit without calling a travel provider. Review the form and choose **Search and compare** for results. **Erase** deletes the selected entry. Clearing site data also removes saved trips. Saving alone never starts an alert.
+
+### Optional price alerts
+
+Select a saved trip with one route and exact dates. Open **Price alerts**, enter a USD target for the whole party, choose a frequency and expiry, then select **Enable price alert**. Test with the fictional New York demo and a target of $1,003. Demo prices are synthetic.
+
+- Checks start immediately and then run every 6, 12 or 24 hours while FareForge is open. A suspended tab may delay a check. Reopening runs at most one overdue check per trip. Notices appear in the checking tab only. There is no email, push service or account.
+- Alerts stop after 1, 7 or 30 days or at midnight UTC on departure day, whichever comes first. **Cancel alert** keeps the trip. **Erase** removes the trip and schedule. To change a target, cancel and enable a new alert. Requests already sent may still cost money.
+- Live checks require separate paid consent. Each asks for fresh prices after a single-route preview. The rolling 24-hour allowance per site and browser profile is four live checks (up to 16 provider requests) and 24 demo checks. Failed checks use a slot. The limit coordinates tabs using Web Locks. It is not an account-wide spending cap. Clearing site data resets it. Manual searches are separate.
+- The first matching price at or below the target triggers a notice. Another requires a comparable price above the target first. Failed, partial, stale or mismatched results never rearm an alert. Complete totals require confirmed fee data. Live listings often lack that data. Choose the separate **known subtotal** option to watch only known costs. Extra charges may apply.
+- The browser stores the schedule, target, check status and threshold state with the trip. The quota uses separate timestamps without trip identifiers. Actual quotes and the latest ten notices remain in page memory. Alerts require browser storage and Web Locks on localhost or HTTPS.
+
 ## Explore the offers
 
 Choose **Filter flights** and set **Total stops** to **One stop** in the New York demo. Only one flight remains. The **Unfiltered comparison** keeps the original total so you can compare other offers against it. Follow the hidden NYC-F1 link to reset the flight filters and jump to that fare. Your hotel filters stay in place.
